@@ -69,8 +69,20 @@ cd C:\Users\spsye\PyEPO
 3. CVRP 基线是低保真的 NN+2-opt，不是最优解；L2R 优于该基线不能推出其接近全局最优。seed=4 的失败提示当前 CVRP 适配层需要后续处理 L2R 返回的单客户路线，或明确将其记为启发式失败。
 4. 所有结果均来自 CPU 单次运行；没有 GPU、没有 Gurobi、没有修改或重新训练 L2R 权重。
 
+## 实验图
+
+![TSP benchmark](figures/fig_tsp_benchmark.png)
+
+**TSP 图说明**：左图是 L2R 与 NN+2-opt 的平均最优性 gap，误差线为 1 倍标准差；右图是 L2R 每个 seed 的 gap，虚线为均值，红圈标出单实例 demo 的 seed=7（+6.25%），说明它位于分布尾部而非平均水平。
+
+![CVRP benchmark](figures/fig_cvrp_benchmark.png)
+
+**CVRP 图说明**：左图逐 seed 对比 L2R 与 NN+2-opt 基线的原始目标值（越低越好）；右图是 L2R 相对基线的百分比变化，负值表示 L2R 成本更低。seed=4 未画出 L2R 柱子，因为其输出单客户路线被可行性检查拒绝。
+
 ## 产物
 
-- 脚本：`experiments/benchmark_l2r.py`
+- 基准脚本：`experiments/benchmark_l2r.py`
+- 画图脚本：`experiments/plot_benchmark.py`
 - TSP 逐实例结果：`experiments/results/tsp_benchmark.csv`
 - CVRP 逐实例结果：`experiments/results/cvrp_benchmark.csv`
+- 图：`experiments/figures/fig_tsp_benchmark.png`、`experiments/figures/fig_cvrp_benchmark.png`
