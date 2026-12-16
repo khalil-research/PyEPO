@@ -201,6 +201,10 @@ C:\Users\spsye\PyEPO\.venv\Scripts\python.exe show_l2r_effect.py
 这只是单实例可视化，用来确认“求解器确实运行并产生了可检查的结果”，
 不是方法性能实验或统计显著性结论。
 
+![TSP-10 L2R 与精确最优对比](l2r_effect_tsp.png)
+
+![CVRP-20 L2R 路线图](l2r_effect_cvrp.png)
+
 ### 4.1 实际运行结果
 
 - `tests/test_l2r_tsp.py`：**12 passed in 5.53s**。
