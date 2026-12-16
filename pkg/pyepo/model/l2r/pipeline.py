@@ -1,0 +1,568 @@
+"""Minimal cost-vector -> MDS -> stress -> L2R CVRP pipeline.
+
+The pipeline does not retrain or modify L2R. The L2R network still searches
+using the Euclidean geometry of its 2D proxy coordinates (after its own
+uniform coordinate normalization); when the original cost matrix is not
+Euclidean in 2D, that proxy geometry is only an approximation. The returned
+route is always priced with the original cost matrix.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, replace
+from numbers import Integral
+from typing import TYPE_CHECKING, Any, Mapping
+
+import numpy as np
+
+from .geometry import _validate_tolerance
+from .mds import (
+    StressResult,
+    _mds_embedding,
+    _validate_coords,
+    _validated_matrix,
+    refine_stress,
+)
+from .vrp import L2RSolutionError
+
+if TYPE_CHECKING:
+    import torch
+
+__all__ = [
+    "L2RInput",
+    "PipelineResult",
+    "adapt_l2r_input",
+    "run_l2r",
+    "solve_from_model",
+    "solve_pipeline",
+]
+
+
+@dataclass(frozen=True)
+class L2RInput:
+    """The inputs handed to L2R, including its effective model tensors.
+
+    ``coords`` is the raw proxy coordinate array ``X_star`` passed to
+    ``L2RSolver.solve``. L2R itself applies one translation and one uniform
+    positive scale:
+
+    ``normalized_coords = (coords - xy_offset) / xy_scale``
+
+    The three tensors are the float32/device inputs that the L2R environment
+    actually receives: depot ``(1, 1, 2)``, customer coordinates
+    ``(1, n-1, 2)`` and capacity-normalized customer demands ``(1, n-1)``.
+    No axis is scaled independently.
+    """
+
+    coords: np.ndarray
+    normalized_coords: np.ndarray
+    xy_offset: np.ndarray
+    xy_scale: float
+    demands: np.ndarray
+    capacity: float
+    depot_xy: "torch.Tensor"
+    node_xy: "torch.Tensor"
+    node_demand: "torch.Tensor"
+
+    @property
+    def validation_data(self) -> dict[str, "torch.Tensor"]:
+        """The tensor dictionary consumed by ``CVRPEnv.load_problems``."""
+        return {
+            "depot_xy": self.depot_xy,
+            "node_xy": self.node_xy,
+            "node_demand": self.node_demand,
+        }
+
+
+@dataclass(frozen=True)
+class PipelineResult:
+    """Outputs retained by one run of the minimal pipeline.
+
+    ``cost_matrix`` is the untouched original matrix and ``route_cost`` and
+    ``objective`` are evaluated on it. ``geometry_cost_matrix`` is the
+    nonnegative proxy actually used for MDS and stress; it equals the original
+    matrix plus the uniform off-diagonal ``cost_shift`` when negative costs
+    were present. ``initial_stress`` and ``final_stress`` are evaluated on
+    ``geometry_cost_matrix``, not on the shifted objective.
+
+    ``decision_vector`` is the complete-graph undirected edge indicator in
+        PyEPO upper-triangle edge order, ``cost_vector`` is its edge-cost vector
+    ``q`` from the original matrix, and ``objective`` is ``q @ decision_vector``.
+    ``mds_kind`` records the double-centred spectral branch used for ``X0``.
+    """
+
+    cost_matrix: np.ndarray
+    initial_coords: np.ndarray
+    refined_coords: np.ndarray
+    initial_stress: float
+    final_stress: float
+    l2r_input: L2RInput
+    routes: list[list[int]]
+    route_cost: float
+    decision_vector: np.ndarray | None = None
+    cost_vector: np.ndarray | None = None
+    objective: float | None = None
+    geometry_cost_matrix: np.ndarray | None = None
+    cost_shift: float = 0.0
+    mds_kind: str | None = None
+
+
+def _instance_value(instance_data: Any, name: str) -> Any:
+    if isinstance(instance_data, Mapping):
+        if name not in instance_data:
+            raise ValueError(f"instance_data is missing required field {name!r}.")
+        return instance_data[name]
+    if hasattr(instance_data, name):
+        return getattr(instance_data, name)
+    raise ValueError(f"instance_data is missing required attribute {name!r}.")
+
+
+def _positive_int(value: Any, name: str) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (Integral, np.integer)):
+        raise ValueError(f"{name} must be a positive integer.")
+    integer = int(value)
+    if integer <= 0:
+        raise ValueError(f"{name} must be a positive integer.")
+    return integer
+
+
+def _validate_instance(instance_data: Any, num_nodes: int):
+    if num_nodes < 2:
+        raise ValueError("The L2R pipeline requires a depot and at least one customer.")
+    try:
+        demands = np.asarray(_instance_value(instance_data, "demands"), dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("demands must be a one-dimensional numeric array.") from exc
+    if demands.shape != (num_nodes - 1,):
+        raise ValueError(
+            f"demands must have shape ({num_nodes - 1},), got {demands.shape}."
+        )
+    if not np.isfinite(demands).all():
+        raise ValueError("demands must contain only finite values.")
+    if np.any(demands < 0.0):
+        raise ValueError("demands must be non-negative.")
+
+    capacity_value = _instance_value(instance_data, "capacity")
+    try:
+        capacity_array = np.asarray(capacity_value, dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("capacity must be a finite positive scalar.") from exc
+    if capacity_array.ndim != 0:
+        raise ValueError("capacity must be a finite positive scalar.")
+    capacity = float(capacity_array)
+    if not math.isfinite(capacity) or capacity <= 0.0:
+        raise ValueError("capacity must be a finite positive scalar.")
+    if np.any(demands > capacity):
+        raise ValueError("each customer demand must not exceed capacity.")
+
+    num_vehicle = _positive_int(
+        _instance_value(instance_data, "num_vehicle"), "num_vehicle"
+    )
+    return demands, capacity, num_vehicle
+
+
+def _instance_device(instance_data: Any, device: Any = None) -> Any:
+    if device is not None:
+        return device
+    if isinstance(instance_data, Mapping):
+        value = instance_data.get("device")
+    else:
+        value = getattr(instance_data, "device", None)
+        if value is None:
+            value = getattr(instance_data, "_device", None)
+    return "cpu" if value is None else value
+
+
+def _pipeline_device(instance_data: Any, solver: Any) -> Any:
+    """Prefer the instance's device, then the solver's, then CPU."""
+    if isinstance(instance_data, Mapping):
+        value = instance_data.get("device")
+    else:
+        value = getattr(instance_data, "device", None)
+        if value is None:
+            value = getattr(instance_data, "_device", None)
+    if value is None:
+        value = getattr(solver, "device", None)
+    return "cpu" if value is None else value
+
+
+def adapt_l2r_input(coords: Any, instance_data: Any, *, device: Any = None) -> L2RInput:
+    """Convert refined 2D coordinates into the native L2R input layout.
+
+    ``instance_data`` is a mapping or object providing ``demands`` and
+    ``capacity`` (for example an ``L2RVRPModel`` or a dict). Node 0 is the
+    depot. The conversion mirrors ``L2RSolver.solve`` in L2R/inference.py:
+    one translation by the per-axis minimum, one uniform positive scale (the
+    larger coordinate range), and demands divided by capacity. It then builds
+    the float32 tensors in an explicit batch dimension of 1.
+    """
+    import torch
+
+    # Get demands first so the coordinate validator can check the node count.
+    try:
+        demands_raw = np.asarray(
+            _instance_value(instance_data, "demands"), dtype=np.float64
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError("demands must be a one-dimensional numeric array.") from exc
+    if demands_raw.ndim != 1:
+        raise ValueError("demands must be a one-dimensional numeric array.")
+    num_nodes = int(demands_raw.shape[0]) + 1
+    coords_arr = _validate_coords(coords, num_nodes)
+
+    if not np.isfinite(demands_raw).all():
+        raise ValueError("demands must contain only finite values.")
+    if np.any(demands_raw < 0.0):
+        raise ValueError("demands must be non-negative.")
+    capacity_raw = np.asarray(_instance_value(instance_data, "capacity"), dtype=np.float64)
+    if capacity_raw.ndim != 0:
+        raise ValueError("capacity must be a finite positive scalar.")
+    capacity = float(capacity_raw)
+    if not math.isfinite(capacity) or capacity <= 0.0:
+        raise ValueError("capacity must be a finite positive scalar.")
+    if np.any(demands_raw > capacity):
+        raise ValueError("each customer demand must not exceed capacity.")
+
+    # Same normalization as L2RSolver.solve in L2R/inference.py.
+    xy_min = coords_arr.min(axis=0)
+    xy_max = coords_arr.max(axis=0)
+    scale = float(np.max(xy_max - xy_min))
+    if scale <= 0.0:
+        scale = 1.0
+    normalized_xy = (coords_arr - xy_min) / scale
+    normalized_demands = np.clip(demands_raw / capacity, 0.0, 1.0)
+
+    torch_device = _instance_device(instance_data, device)
+    try:
+        torch_device = torch.device(torch_device)
+    except (RuntimeError, TypeError, ValueError) as exc:
+        raise ValueError(f"invalid device: {torch_device!r}") from exc
+
+    depot_xy = torch.from_numpy(
+        np.ascontiguousarray(normalized_xy[:1], dtype=np.float32)
+    ).unsqueeze(0).to(torch_device)
+    node_xy = torch.from_numpy(
+        np.ascontiguousarray(normalized_xy[1:], dtype=np.float32)
+    ).unsqueeze(0).to(torch_device)
+    node_demand = torch.from_numpy(
+        np.ascontiguousarray(normalized_demands, dtype=np.float32)
+    ).unsqueeze(0).to(torch_device)
+
+    return L2RInput(
+        coords=coords_arr,
+        normalized_coords=normalized_xy,
+        xy_offset=np.asarray(xy_min, dtype=np.float64).copy(),
+        xy_scale=scale,
+        demands=demands_raw.copy(),
+        capacity=capacity,
+        depot_xy=depot_xy,
+        node_xy=node_xy,
+        node_demand=node_demand,
+    )
+
+
+def run_l2r(l2r_input: L2RInput, solver: Any) -> list[list[int]]:
+    """Run the native ``L2RSolver.solve`` on an adapted input.
+
+    The raw proxy coordinates are passed to L2R, which performs the same
+    uniform normalization internally. After the call, its recorded
+    normalization parameters are checked against the adapter; this detects
+    drift without reimplementing the neural network or search rollout.
+    """
+    if not isinstance(l2r_input, L2RInput):
+        raise TypeError("l2r_input must be created by adapt_l2r_input.")
+    routes = solver.solve(l2r_input.coords, l2r_input.demands, l2r_input.capacity)
+
+    actual_scale = getattr(solver, "last_coordinate_scale", None)
+    if actual_scale is not None:
+        if not math.isclose(
+            float(actual_scale), l2r_input.xy_scale, rel_tol=1e-9, abs_tol=1e-12
+        ):
+            raise RuntimeError(
+                "L2R coordinate normalization scale differs from the adapted input: "
+                f"{actual_scale!r} != {l2r_input.xy_scale!r}."
+            )
+    actual_offset = getattr(solver, "last_coordinate_offset", None)
+    if actual_offset is not None and not np.allclose(
+        np.asarray(actual_offset, dtype=np.float64),
+        l2r_input.xy_offset,
+        rtol=1e-9,
+        atol=1e-12,
+    ):
+        raise RuntimeError(
+            "L2R coordinate normalization offset differs from the adapted input."
+        )
+    return routes
+
+
+def _validate_routes(routes: Any, num_nodes: int, demands: np.ndarray,
+                     capacity: float, num_vehicle: int) -> list[list[int]]:
+    """Check the same basic CVRP feasibility constraints as PyEPO V0.1."""
+    if not isinstance(routes, (list, tuple)):
+        raise L2RSolutionError("L2R routes must be a list of routes.")
+    if len(routes) > num_vehicle:
+        raise L2RSolutionError(
+            f"Too many vehicles: L2R used {len(routes)} routes, but {num_vehicle} are allowed."
+        )
+
+    visited: list[int] = []
+    clean_routes: list[list[int]] = []
+    for route_index, route in enumerate(routes):
+        if not isinstance(route, (list, tuple, np.ndarray)):
+            raise L2RSolutionError(f"Route {route_index} is not a sequence of node indices.")
+        nodes = list(route)
+        if not nodes:
+            raise L2RSolutionError(f"Route {route_index} is empty.")
+        for node in nodes:
+            if isinstance(node, (bool, np.bool_)) or not isinstance(
+                node, (Integral, np.integer)
+            ):
+                raise L2RSolutionError(
+                    f"Route {route_index} contains a non-integer node index: {node!r}."
+                )
+        nodes = [int(node) for node in nodes]
+        if nodes[0] != 0 or nodes[-1] != 0:
+            raise L2RSolutionError(f"Route {route_index} must start and end at depot 0.")
+        customers = nodes[1:-1]
+        if not customers:
+            raise L2RSolutionError(f"Route {route_index} has no customers.")
+        if len(customers) == 1:
+            raise L2RSolutionError(
+                f"Route {route_index} is a single-customer route; this is not allowed."
+            )
+        if any(node <= 0 or node >= num_nodes for node in customers):
+            raise L2RSolutionError(
+                f"Route {route_index} contains an invalid customer index: {customers}."
+            )
+        if len(set(customers)) != len(customers):
+            raise L2RSolutionError(
+                f"Route {route_index} visits a customer more than once: {customers}."
+            )
+        load = float(sum(float(demands[node - 1]) for node in customers))
+        if load > capacity + 1e-9:
+            raise L2RSolutionError(
+                f"Route {route_index} exceeds capacity: {load:g} > {capacity:g}."
+            )
+        visited.extend(customers)
+        clean_routes.append(nodes)
+
+    if len(visited) != num_nodes - 1 or sorted(visited) != list(range(1, num_nodes)):
+        raise L2RSolutionError(
+            "Every customer must be visited exactly once; got "
+            f"{sorted(visited)} for customers 1..{num_nodes - 1}."
+        )
+    return clean_routes
+
+
+def _route_cost(cost_matrix: np.ndarray, routes: list[list[int]]) -> float:
+    total = 0.0
+    for route in routes:
+        for i, j in zip(route[:-1], route[1:]):
+            total += float(cost_matrix[i, j])
+    if not math.isfinite(total):
+        raise L2RSolutionError("Route cost under the original cost matrix is not finite.")
+    return total
+
+
+def _shift_negative_costs(matrix: np.ndarray) -> tuple[np.ndarray, float]:
+    """Return a nonnegative proxy matrix and the uniform shift used for it.
+
+    The shift is added to every off-diagonal entry and the diagonal is kept at
+    zero. It is a geometric preprocessing step only: it changes edge prices
+    by a constant per edge and therefore does not preserve the original
+    objective in general. Callers must evaluate routes on the original matrix.
+    """
+    minimum = float(np.min(matrix))
+    if minimum >= 0.0:
+        return matrix.copy(), 0.0
+    shift = -minimum
+    shifted = matrix + shift
+    np.fill_diagonal(shifted, 0.0)
+    # Adding -minimum should make every entry nonnegative; this guard only
+    # handles a possible rounding residue at zero.
+    if np.any(shifted < 0.0):
+        shifted = np.maximum(shifted, 0.0)
+    return shifted, float(shift)
+
+
+def _route_decision_vector(num_nodes: int, routes: list[list[int]]) -> np.ndarray:
+    """Build the undirected edge indicator vector in PyEPO upper-triangle order."""
+    upper = np.triu_indices(num_nodes, k=1)
+    lookup = {
+        (int(i), int(j)): index
+        for index, (i, j) in enumerate(zip(upper[0], upper[1]))
+    }
+    weights = np.zeros(len(lookup), dtype=np.float64)
+    for route in routes:
+        for i, j in zip(route[:-1], route[1:]):
+            if i == j:
+                raise L2RSolutionError("A route contains a self-loop at the depot.")
+            key = (i, j) if i < j else (j, i)
+            if key not in lookup:
+                raise L2RSolutionError(
+                    f"Route edge {key} is not an undirected edge of the instance."
+                )
+            weights[lookup[key]] += 1.0
+    if not np.all((weights == 0.0) | (weights == 1.0)):
+        raise L2RSolutionError(
+            "The route decision vector is not strictly binary."
+        )
+    return weights
+
+
+def solve_pipeline(
+    C: Any,
+    instance_data: Any,
+    solver: Any,
+    *,
+    max_iter: int = 500,
+    tolerance: float = 1e-9,
+    skip_tolerance: float = 1e-10,
+    validation_tolerance: float = 1e-8,
+) -> PipelineResult:
+    """Run q/C -> optional cost shift -> MDS -> stress -> adapted L2R -> (w, qᵀw).
+
+    ``C`` is the original CVRP pairwise cost matrix. Negative off-diagonal
+    costs are allowed: they are validated, shifted uniformly by ``cost_shift``
+    only for the geometric proxy, and retained unchanged in ``cost_matrix``.
+    ``geometry_cost_matrix``, ``initial_coords``, ``refined_coords`` and the
+    stress values all refer to the shifted nonnegative proxy. MDS classifies
+    its double-centred spectrum as exact rank<=2, PSD rank>2, or non-PSD and
+    uses the two largest nonnegative eigendirections before stress refinement.
+    ``instance_data`` provides ``demands``, ``capacity``, ``num_vehicle`` and
+    optionally ``device``. ``solver`` is a real ``L2RSolver`` (or a compatible
+    object implementing ``solve(coords, demands, capacity)``).
+
+    The returned ``cost_matrix`` is an unmodified copy of ``C``; ``route_cost``
+    and ``objective`` are evaluated on it, never on the surrogate geometry.
+    """
+    validation_tolerance = _validate_tolerance(validation_tolerance)
+    # Accept negative costs for the explicit shift, but keep an untouched copy
+    # for final evaluation. Other invalid matrix shapes/values still raise.
+    base_matrix = _validated_matrix(
+        C, validation_tolerance, allow_negative=True
+    )
+    if base_matrix.shape[0] < 2:
+        raise ValueError("The L2R pipeline requires a depot and at least one customer.")
+    cost_matrix = np.array(C, dtype=np.float64, copy=True)
+    num_nodes = int(cost_matrix.shape[0])
+    demands, capacity, num_vehicle = _validate_instance(instance_data, num_nodes)
+
+    geometry_cost_matrix, cost_shift = _shift_negative_costs(base_matrix)
+    X0, mds_info = _mds_embedding(
+        geometry_cost_matrix, tolerance=validation_tolerance
+    )
+    refinement: StressResult = refine_stress(
+        geometry_cost_matrix,
+        X0,
+        max_iter=max_iter,
+        tolerance=tolerance,
+        skip_tolerance=skip_tolerance,
+        validation_tolerance=validation_tolerance,
+    )
+    X_star = refinement.coords
+
+    device = _pipeline_device(instance_data, solver)
+    l2r_input = adapt_l2r_input(X_star, instance_data, device=device)
+    routes = _validate_routes(
+        run_l2r(l2r_input, solver), num_nodes, demands, capacity, num_vehicle
+    )
+    route_cost = _route_cost(cost_matrix, routes)
+
+    upper = np.triu_indices(num_nodes, k=1)
+    decision_vector = _route_decision_vector(num_nodes, routes)
+    cost_vector = cost_matrix[upper].copy()
+    objective = float(cost_vector @ decision_vector)
+
+    return PipelineResult(
+        cost_matrix=cost_matrix,
+        initial_coords=X0.copy(),
+        refined_coords=X_star.copy(),
+        initial_stress=float(refinement.initial_stress),
+        final_stress=float(refinement.final_stress),
+        l2r_input=l2r_input,
+        routes=routes,
+        route_cost=route_cost,
+        decision_vector=decision_vector,
+        cost_vector=cost_vector,
+        objective=objective,
+        geometry_cost_matrix=geometry_cost_matrix,
+        cost_shift=float(cost_shift),
+        mds_kind=str(mds_info["mds_kind"]),
+    )
+
+
+def solve_from_model(
+    model: Any,
+    cost_vector: Any,
+    *,
+    max_iter: int = 500,
+    tolerance: float = 1e-9,
+    skip_tolerance: float = 1e-10,
+    validation_tolerance: float = 1e-8,
+    solver: Any = None,
+) -> PipelineResult:
+    """Build ``C`` through the existing ``L2RVRPModel.setObj`` and run the pipeline.
+
+    Reusing ``setObj`` keeps the cost-vector layout identical to PyEPO: entry
+    ``k`` is the cost of undirected edge ``model.edges[k] = (i, j)``. The
+    correspondence is checked explicitly below before the cost is attributed
+    to routes. The returned objective is the route cost under that matrix
+    and is cross-checked against ``model.c @ x`` through PyEPO's existing
+    route-to-decision-vector validator.
+    """
+    model.setObj(cost_vector)
+    cost_matrix = np.array(model.C, dtype=np.float64, copy=True)
+    edges = list(model.edges)
+    if len(edges) != model.num_cost or model.c.shape != (model.num_cost,):
+        raise ValueError("PyEPO edge and cost-vector lengths are inconsistent.")
+    rows = np.fromiter((edge[0] for edge in edges), dtype=np.intp, count=len(edges))
+    cols = np.fromiter((edge[1] for edge in edges), dtype=np.intp, count=len(edges))
+    if not np.array_equal(cost_matrix[rows, cols], model.c):
+        raise ValueError(
+            "PyEPO cost-vector edge order is inconsistent with L2RVRPModel.C."
+        )
+    if not np.array_equal(cost_matrix, cost_matrix.T):
+        raise ValueError("L2RVRPModel.C must be symmetric.")
+
+    if solver is None:
+        solver = model._get_solver()
+
+    result = solve_pipeline(
+        cost_matrix,
+        model,
+        solver,
+        max_iter=max_iter,
+        tolerance=tolerance,
+        skip_tolerance=skip_tolerance,
+        validation_tolerance=validation_tolerance,
+    )
+    x = model.routes_to_x(result.routes)
+    objective = float(model.c @ x)
+    if not math.isclose(
+        objective, result.route_cost, rel_tol=1e-9, abs_tol=1e-9
+    ):
+        raise RuntimeError(
+            "Route cost under C and PyEPO objective under the cost vector disagree: "
+            f"{result.route_cost!r} != {objective!r}."
+        )
+    if result.decision_vector is None or not np.allclose(
+        result.decision_vector, np.asarray(x, dtype=np.float64),
+        rtol=0.0, atol=0.0,
+    ):
+        raise RuntimeError(
+            "Pipeline decision vector is inconsistent with PyEPO edge ordering."
+        )
+    if result.objective is None or not math.isclose(
+        result.objective, objective, rel_tol=1e-9, abs_tol=1e-9
+    ):
+        raise RuntimeError(
+            "Pipeline objective qᵀw is inconsistent with the PyEPO objective."
+        )
+    return replace(
+        result,
+        decision_vector=np.asarray(x, dtype=np.float64).copy(),
+        cost_vector=np.array(model.c, dtype=np.float64, copy=True),
+        objective=objective,
+    )
