@@ -45,6 +45,7 @@
         "tests/test_l2r_cvrp.py",
         "tests/test_l2r_cvrp_input.py",
         "tests/test_l2r_cvrp_cost.py",
+        "tests/test_l2r_cvrp_repair.py",
         "tests/test_l2r_upper_trace.py",
         "-v"
       ],

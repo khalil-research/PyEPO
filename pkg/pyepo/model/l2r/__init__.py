@@ -29,6 +29,11 @@ from .cvrp_input import (
     normalize_global_coordinates,
     prepare_cvrp_input,
 )
+from .cvrp_repair import (
+    CVRPRouteRepairResult,
+    L2RRouteRepairError,
+    repair_cvrp_routes,
+)
 from .cvrp_trace import (
     CVRPTrace,
     CVRPTracer,
@@ -79,6 +84,7 @@ __all__ = [
     "CVRPInferenceAdapter",
     "CVRPInput",
     "CVRPProblem",
+    "CVRPRouteRepairResult",
     "CVRPTrace",
     "CVRPTracer",
     "CandidateSpaceRecord",
@@ -86,6 +92,7 @@ __all__ = [
     "L2RGeometryError",
     "L2RInput",
     "L2RModel",
+    "L2RRouteRepairError",
     "L2RSolutionError",
     "L2RVRPModel",
     "NormalizedDemands",
@@ -113,6 +120,7 @@ __all__ = [
     "prepare_cvrp_input",
     "proxy_distance_matrix",
     "refine_stress",
+    "repair_cvrp_routes",
     "run_l2r",
     "solve_cvrp_from_model",
     "solve_cvrp_pipeline",

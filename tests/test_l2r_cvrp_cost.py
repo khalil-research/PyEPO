@@ -332,12 +332,8 @@ def test_solve_cvrp_pipeline_uses_potential_shift_and_original_objective():
 @pytest.mark.parametrize(
     ("demands", "capacity", "num_vehicle", "routes"),
     [
-        (
-            np.ones(4),
-            4.0,
-            2,
-            [[0, 1, 0], [0, 2, 3, 4, 0]],
-        ),
+        # Duplicate visits and over-capacity routes are structural failures,
+        # not the single-customer / vehicle-count cases handled by repair.
         (
             np.ones(4),
             4.0,
@@ -348,12 +344,6 @@ def test_solve_cvrp_pipeline_uses_potential_shift_and_original_objective():
             np.full(4, 2.0),
             3.0,
             2,
-            [[0, 1, 2, 0], [0, 3, 4, 0]],
-        ),
-        (
-            np.ones(4),
-            4.0,
-            1,
             [[0, 1, 2, 0], [0, 3, 4, 0]],
         ),
     ],

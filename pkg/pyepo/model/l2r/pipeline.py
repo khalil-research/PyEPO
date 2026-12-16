@@ -19,6 +19,7 @@ import numpy as np
 from .cvrp_cost import potential_shift_cvrp_costs
 from .cvrp_inference import CVRPInferenceAdapter
 from .cvrp_input import normalize_demands, normalize_global_coordinates
+from .cvrp_repair import repair_cvrp_routes
 from .geometry import _validate_tolerance
 from .mds import (
     StressResult,
@@ -103,6 +104,10 @@ class PipelineResult:
     ``inference_adapter`` is the retaining adapter used for
     ``cost_transform="cvrp_potential"``; it exposes the original cost matrix
     and true-cost row/local-submatrix helpers for future cost injection.
+    ``raw_routes`` keeps the L2R output before any PyEPO feasibility repair.
+    ``repair_applied`` and ``repair_actions`` record whether the basic
+    insertion repair rebuilt routes and what it did; ``routes`` is always the
+    final strict PyEPO-feasible route list.
     """
 
     cost_matrix: np.ndarray
@@ -121,6 +126,9 @@ class PipelineResult:
     mds_kind: str | None = None
     cost_transform: str = "uniform"
     inference_adapter: Any = None
+    raw_routes: list[list[int]] | None = None
+    repair_applied: bool = False
+    repair_actions: tuple[str, ...] = ()
 
 
 def _instance_value(instance_data: Any, name: str) -> Any:
@@ -430,6 +438,7 @@ def solve_pipeline(
     skip_tolerance: float = 1e-10,
     validation_tolerance: float = 1e-8,
     cost_transform: str = "uniform",
+    repair_infeasible_routes: bool | None = None,
 ) -> PipelineResult:
     """Run q/C -> optional cost shift -> MDS -> stress -> adapted L2R -> (w, qᵀw).
 
@@ -453,6 +462,14 @@ def solve_pipeline(
     optionally ``device``. ``solver`` is a real ``L2RSolver`` (or a compatible
     object implementing ``solve(coords, demands, capacity)``).
 
+    ``repair_infeasible_routes`` controls the basic insertion repair for
+    single-customer routes and vehicle-count overflow.  ``None`` (default)
+    enables it only for the ``cvrp_potential`` transform, preserving legacy
+    ``uniform`` behaviour.  With repair enabled, ``routes`` is the repaired
+    PyEPO-feasible solution while ``raw_routes`` keeps the original L2R
+    output; if the heuristic cannot repair the routes, an explicit
+    :class:`L2RRouteRepairError` is raised.
+
     The returned ``cost_matrix`` is an unmodified copy of ``C``; ``route_cost``
     and ``objective`` are evaluated on it, never on the surrogate geometry.
     """
@@ -461,6 +478,11 @@ def solve_pipeline(
             "cost_transform must be 'uniform' or 'cvrp_potential', "
             f"got {cost_transform!r}."
         )
+    if repair_infeasible_routes is None:
+        repair_infeasible_routes = cost_transform == "cvrp_potential"
+    elif not isinstance(repair_infeasible_routes, (bool, np.bool_)):
+        raise ValueError("repair_infeasible_routes must be a bool or None.")
+    repair_infeasible_routes = bool(repair_infeasible_routes)
     validation_tolerance = _validate_tolerance(validation_tolerance)
     # Accept negative costs for the explicit shift, but keep an untouched copy
     # for final evaluation. Other invalid matrix shapes/values still raise.
@@ -507,9 +529,29 @@ def solve_pipeline(
 
     device = _pipeline_device(instance_data, solver)
     l2r_input = adapt_l2r_input(X_star, instance_data, device=device)
-    routes = _validate_routes(
-        run_l2r(l2r_input, solver), num_nodes, demands, capacity, num_vehicle
-    )
+    raw_output = run_l2r(l2r_input, solver)
+
+    repair_applied = False
+    repair_actions: tuple[str, ...] = ()
+    if repair_infeasible_routes:
+        repair = repair_cvrp_routes(
+            raw_output,
+            cost_matrix,
+            demands,
+            capacity,
+            num_vehicle,
+        )
+        raw_routes = [[int(node) for node in route] for route in raw_output]
+        routes = _validate_routes(
+            repair.routes, num_nodes, demands, capacity, num_vehicle
+        )
+        repair_applied = bool(repair.applied)
+        repair_actions = tuple(repair.actions)
+    else:
+        routes = _validate_routes(
+            raw_output, num_nodes, demands, capacity, num_vehicle
+        )
+        raw_routes = [list(route) for route in routes]
     route_cost = _route_cost(cost_matrix, routes)
 
     upper = np.triu_indices(num_nodes, k=1)
@@ -534,6 +576,9 @@ def solve_pipeline(
         mds_kind=str(mds_info["mds_kind"]),
         cost_transform=cost_transform,
         inference_adapter=inference_adapter,
+        raw_routes=raw_routes,
+        repair_applied=repair_applied,
+        repair_actions=repair_actions,
     )
 
 
@@ -546,12 +591,15 @@ def solve_cvrp_pipeline(
     tolerance: float = 1e-9,
     skip_tolerance: float = 1e-10,
     validation_tolerance: float = 1e-8,
+    repair_infeasible_routes: bool = True,
 ) -> PipelineResult:
     """CVRP pipeline using the minimal customer-node potential shift.
 
     This is :func:`solve_pipeline` with ``cost_transform="cvrp_potential"``.
     It runs through :class:`CVRPInferenceAdapter`, which retains the original
-    cost matrix for true-cost lookups without changing L2R's rollout.
+    cost matrix for true-cost lookups without changing L2R's rollout.  By
+    default, single-customer routes and vehicle-count overflow are passed
+    through the basic capacity-feasible insertion repair.
     """
     return solve_pipeline(
         C,
@@ -562,6 +610,7 @@ def solve_cvrp_pipeline(
         skip_tolerance=skip_tolerance,
         validation_tolerance=validation_tolerance,
         cost_transform="cvrp_potential",
+        repair_infeasible_routes=repair_infeasible_routes,
     )
 
 
@@ -575,6 +624,7 @@ def solve_from_model(
     validation_tolerance: float = 1e-8,
     solver: Any = None,
     cost_transform: str = "uniform",
+    repair_infeasible_routes: bool | None = None,
 ) -> PipelineResult:
     """Build ``C`` through the existing ``L2RVRPModel.setObj`` and run the pipeline.
 
@@ -611,6 +661,7 @@ def solve_from_model(
         skip_tolerance=skip_tolerance,
         validation_tolerance=validation_tolerance,
         cost_transform=cost_transform,
+        repair_infeasible_routes=repair_infeasible_routes,
     )
     x = model.routes_to_x(result.routes)
     objective = float(model.c @ x)
@@ -651,13 +702,16 @@ def solve_cvrp_from_model(
     skip_tolerance: float = 1e-10,
     validation_tolerance: float = 1e-8,
     solver: Any = None,
+    repair_infeasible_routes: bool = True,
 ) -> PipelineResult:
     """Build the matrix from a PyEPO cost vector and solve via CVRP transform.
 
     This reuses ``model.setObj`` for the PyEPO edge ordering and selects the
     potential-shift CVRP pipeline.  The PyEPO-compatible feasibility checks
     in :func:`solve_from_model` still apply, and the returned objective is
-    priced on the original (unshifted) cost vector.
+    priced on the original (unshifted) cost vector.  By default, single-
+    customer routes and vehicle-count overflow are passed through the basic
+    capacity-feasible insertion repair.
     """
     return solve_from_model(
         model,
@@ -668,4 +722,5 @@ def solve_cvrp_from_model(
         validation_tolerance=validation_tolerance,
         solver=solver,
         cost_transform="cvrp_potential",
+        repair_infeasible_routes=repair_infeasible_routes,
     )
