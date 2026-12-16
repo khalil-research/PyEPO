@@ -1,0 +1,4 @@
+experiment_id,loss,solver,status,error,batch_size,batch_indices,loss_value,loss_finite,grad_norm,predictor_param_changed,predictor_param_max_abs_diff,predictor_param_l2_diff,l2r_weights_unchanged,l2r_weights_max_abs_diff,l2r_solve_attempts,l2r_solve_failures,l2r_raw_feasible_rate,l2r_repaired_feasible_rate,l2r_mean_solve_ms,l2r_stress_mean,elapsed_s
+A_mse_linear,mse,none,ok,,4,"[13, 5, 11, 29]",0.47675309493250495,True,0.316596038628243,True,0.0009999998951735756,0.01296144830365174,,,,,,,,,0.00920680002309382
+B_spo_plus_exact,spo_plus,exact,ok,,4,"[13, 5, 11, 29]",6.893323117661577,True,7.261894896065396,True,0.0009999999950000005,0.011401753219495644,,,0,0,,,,,0.021118300006492063
+C_spo_plus_l2r,spo_plus,l2r,ok,,4,"[13, 5, 11, 29]",5.167224118895952,True,6.759829142969818,True,0.0009999999933333337,0.011357815806662189,True,0.0,4,0,1.0,1.0,54.24385000515031,16.616855037342475,0.21896090000518598

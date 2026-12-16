@@ -1,0 +1,1 @@
+experiment_id,phase,epoch,batch_index,batch_indices,instance_index,solve_call_index,error_type,error_message,elapsed_s
