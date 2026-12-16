@@ -194,10 +194,11 @@ def plot_cvrp(rows):
     low = float(np.nanmin(diffs))
     ax2.set_ylim(low - 5.0, 4.0)
 
-    fig.suptitle(
-        "CVRP benchmark: 20 nodes, capacity 50, 10 seeds "
-        "(seed 4 L2R failed feasibility check)"
-    )
+    failed = [int(r["seed"]) for r in rows if r["ok"] != "True"]
+    title = "CVRP benchmark: 20 nodes, capacity 50, 10 seeds"
+    if failed:
+        title += f" (seed {', '.join(map(str, failed))} L2R failed)"
+    fig.suptitle(title)
     fig.tight_layout()
     output = FIGURES / "fig_cvrp_benchmark.png"
     fig.savefig(output, dpi=170)

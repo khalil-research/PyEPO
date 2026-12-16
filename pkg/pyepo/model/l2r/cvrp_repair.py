@@ -230,18 +230,76 @@ def _greedy_insert(
             if best_pair is None or candidate < best_pair:
                 best_pair = candidate
 
-        if best_pair is None:
+        if best_pair is not None:
+            _, other_index, other, forward = best_pair
+            remaining.pop(other_index)
+            if forward:
+                routes.append([0, customer, other, 0])
+                actions.append(
+                    f"created a two-customer route [{customer}, {other}]"
+                )
+            else:
+                routes.append([0, other, customer, 0])
+                actions.append(
+                    f"created a two-customer route [{other}, {customer}]"
+                )
+            continue
+
+        # Last resort before giving up: free one customer from a route that
+        # still keeps at least two customers, then pair it with the unplaceable
+        # customer in a new route. This handles nearly-full retained routes
+        # without dissolving the entire solution or exceeding the vehicle cap.
+        best_assisted: tuple[float, int, int, int, bool] | None = None
+        if len(routes) < num_vehicle:
+            for route_index, route in enumerate(routes):
+                if len(route) < 5:
+                    continue
+                for position in range(1, len(route) - 1):
+                    other = route[position]
+                    if demand + float(demands[other - 1]) > capacity + tolerance:
+                        continue
+                    left, right = route[position - 1], route[position + 1]
+                    removal_delta = (
+                        float(matrix[left, right])
+                        - float(matrix[left, other])
+                        - float(matrix[other, right])
+                    )
+                    forward_cost = (
+                        float(matrix[0, customer])
+                        + float(matrix[customer, other])
+                        + float(matrix[other, 0])
+                    )
+                    backward_cost = (
+                        float(matrix[0, other])
+                        + float(matrix[other, customer])
+                        + float(matrix[customer, 0])
+                    )
+                    if forward_cost <= backward_cost:
+                        delta = removal_delta + forward_cost
+                        candidate = (
+                            delta, route_index, position, other, True
+                        )
+                    else:
+                        delta = removal_delta + backward_cost
+                        candidate = (
+                            delta, route_index, position, other, False
+                        )
+                    if best_assisted is None or candidate < best_assisted:
+                        best_assisted = candidate
+        if best_assisted is None:
             return None
-        _, other_index, other, forward = best_pair
-        remaining.pop(other_index)
+        _, route_index, position, other, forward = best_assisted
+        routes[route_index].pop(position)
         if forward:
             routes.append([0, customer, other, 0])
             actions.append(
+                f"moved customer {other} from route {route_index + 1} and "
                 f"created a two-customer route [{customer}, {other}]"
             )
         else:
             routes.append([0, other, customer, 0])
             actions.append(
+                f"moved customer {other} from route {route_index + 1} and "
                 f"created a two-customer route [{other}, {customer}]"
             )
 

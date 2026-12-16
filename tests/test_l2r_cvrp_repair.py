@@ -134,6 +134,21 @@ def test_repair_pairs_single_customer_routes_into_two_vehicle_solution():
     assert sum("created a two-customer route" in action for action in result.actions) == 2
 
 
+def test_repair_moves_customer_from_route_to_pair_with_single_customer():
+    # The retained route is full, so customer 4 cannot be inserted directly.
+    # Freeing customer 3 leaves a valid two-customer route and pairs with 4.
+    raw = [[0, 1, 2, 3, 0], [0, 4, 0]]
+    demands = np.array([2.0, 2.0, 1.0, 4.0])
+
+    result = repair_cvrp_routes(raw, C5, demands, 5.0, 2)
+
+    assert result.applied is True
+    assert len(result.routes) == 2
+    assert route_feasible(result.routes, demands, 5.0, 2)
+    assert any("moved customer 3" in action for action in result.actions)
+    assert any("created a two-customer route" in action for action in result.actions)
+
+
 @pytest.mark.parametrize(
     ("raw", "demands", "capacity", "num_vehicle"),
     [

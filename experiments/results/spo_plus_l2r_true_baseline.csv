@@ -1,2 +1,2 @@
 exact_true_solve_attempts,exact_true_mean_solve_ms,exact_true_true_optimum_mean,exact_true_decision_cost_mean,exact_true_regret_percent,l2r_true_solve_attempts,l2r_true_solve_failures,l2r_true_mean_solve_ms,l2r_true_raw_feasible_rate,l2r_true_repaired_feasible_rate,l2r_true_decision_cost_mean,l2r_true_regret_percent,l2r_true_stress_mean
-20,4.056360000686254,3.4681207649913306,3.4681207649913306,0.0,20,0,50.14645000192104,1.0,1.0,3.560401543207908,2.697896924375995,1.3137177410778517e-30
+20,4.620205001265276,3.4681207649913306,3.4681207649913306,0.0,20,0,48.540809999394696,1.0,1.0,3.560401543207908,2.697896924375995,1.3137177410778517e-30

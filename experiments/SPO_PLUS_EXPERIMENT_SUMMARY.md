@@ -78,10 +78,10 @@ Test 指标全部在 20 个测试实例上计算。Regret 定义为：
 | Test MSE | **0.339140** | 0.473290 | 0.488021 |
 | Test Regret（Exact 评价） | 31.4518% | **19.8066%** | 22.1200% |
 | Test Regret（L2R 评价） | 27.8268% | **24.2808%** | 26.7850% |
-| 训练总时间 | 0.0790 s | 2.9598 s | 38.3444 s |
-| 平均训练求解时间 | 不适用 | 4.3406 ms | 57.8766 ms |
-| Test Exact 平均求解时间 | 3.9035 ms | 4.1749 ms | 4.6351 ms |
-| Test L2R 平均求解时间 | 57.0866 ms | 55.9136 ms | 56.7148 ms |
+| 训练总时间 | 0.0836 s | 3.0648 s | 36.4871 s |
+| 平均训练求解时间 | 不适用 | 4.4301 ms | 56.5775 ms |
+| Test Exact 平均求解时间 | 4.2556 ms | 4.5445 ms | 4.1201 ms |
+| Test L2R 平均求解时间 | 57.1617 ms | 57.1348 ms | 56.0961 ms |
 | 训练 L2R/Solver 求解次数 | 不适用 | 640 | 640 |
 | 训练求解失败数 | 不适用 | 0 | 0 |
 | 训练 L2R 原始可行率 | 不适用 | 不适用 | 99.2188% |
@@ -138,15 +138,34 @@ C 组 5 个扰动样本的 Oracle Gap 分别为 31.3395%、5.6811%、13.0605%、
 1. **训练闭环已跑通**：A、B、C 三组均完成 10 个 Epoch，状态均为 `ok`；Predictor 参数发生变化，C 组 L2R 权重完全不变且可训练参数为 0。
 2. **MSE 组 Test MSE 最好**（0.3391），但精确评价的 Test Regret 最差（31.45%）。
 3. **SPO+ + Exact 组在最终 Test Regret 上最好**（Exact 评价 19.81%，L2R 评价 24.28%）。
-4. **SPO+ + L2R 组**相对 MSE 组改善了测试 Regret（Exact 评价 31.45% → 22.12%），但弱于 Exact SPO+，且训练成本明显更高（约 38.34 s 对 2.96 s）。
+4. **SPO+ + L2R 组**相对 MSE 组改善了测试 Regret（Exact 评价 31.45% → 22.12%），但弱于 Exact SPO+，且训练成本明显更高（约 36.49 s 对 3.06 s）。
 5. C 组训练中有 5 / 640 次原始 L2R 路线不满足 PyEPO 可行域，由已有启发式修复合并；修复后训练可行率 100%，没有求解失败。
 6. 这是单随机种子、小规模、线性 Predictor 的闭环实验，不能据此断言方法优劣；下一步可扩大实例规模、数据量和随机种子数，并报告方差。
 7. 配置调试说明：最初容量设为 12.0 时，现有启发式修复在 C 组某个训练 Batch 无法处理 7 个等需求客户的单客户路线，C 组训练中止；将固定容量改为 8.0 后重跑完整实验，三组均成功。该修复算法的边界仍是当前实现的已知限制（`experiments/results/spo_plus_failures.csv` 在最终运行中为空）。
 
-## 9. 交付文件
+## 9. 训练效果图
+
+运行：
+
+```powershell
+& .\.venv\Scripts\python.exe experiments\plot_spo_plus.py
+```
+
+图：`experiments/figures/fig_spo_plus_training.png`
+
+- 左上：三组每个 Epoch 的平均训练 Loss（对数纵轴）；
+- 右上：验证集 MSE；
+- 左下：测试集 MSE；
+- 右下：训练结束后的 Test Regret（Exact / L2R 评价）与 Oracle Gap 对比。
+
+![SPO+ training curves](figures/fig_spo_plus_training.png)
+
+## 10. 交付文件
 
 - `experiments/spo_plus_experiment.py`：可重复实验脚本
 - `experiments/spo_plus_config.json`：独立配置
+- `experiments/plot_spo_plus.py`：训练效果图脚本
+- `experiments/figures/fig_spo_plus_training.png`
 - `experiments/results/spo_plus_preflight.csv`
 - `experiments/results/spo_plus_results.csv`
 - `experiments/results/spo_plus_epoch_losses.csv`
