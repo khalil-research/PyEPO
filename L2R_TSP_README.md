@@ -185,6 +185,22 @@ C:\Users\spsye\PyEPO\.venv\Scripts\python.exe demo_tsp_l2r.py
 
 `demo_tsp_l2r.py` 在 CPU 上运行真实 checkpoint，不需要 Gurobi 或额外依赖。
 
+### 查看实际效果
+
+```powershell
+C:\Users\spsye\PyEPO\.venv\Scripts\python.exe show_l2r_effect.py
+```
+
+该脚本运行两个固定 demo 实例并生成两张图：
+
+- `l2r_effect_tsp.png`：TSP-10 的 L2R 回路与精确最优回路对比。当前 seed=7 结果：
+  L2R 目标值 `3.329906`，精确最优值 `3.134144`，最优性差距 `+6.25%`。
+- `l2r_effect_cvrp.png`：CVRP-20 的 L2R 路线图，同时打印每条路线的载重、
+  原始成本目标值和几何平移量。
+
+这只是单实例可视化，用来确认“求解器确实运行并产生了可检查的结果”，
+不是方法性能实验或统计显著性结论。
+
 ### 4.1 实际运行结果
 
 - `tests/test_l2r_tsp.py`：**12 passed in 5.53s**。

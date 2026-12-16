@@ -22,6 +22,16 @@
       "justMyCode": false
     },
     {
+      "name": "L2R: Show Effect (plots + TSP gap)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/show_l2r_effect.py",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "justMyCode": false
+    },
+    {
       "name": "L2R: Run All Tests",
       "type": "debugpy",
       "request": "launch",
