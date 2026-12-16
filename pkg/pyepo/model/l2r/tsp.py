@@ -129,6 +129,8 @@ class L2RModel(tspABBase):
             # PyEPO / pkg / pyepo / model / l2r / tsp.py -> PyEPO root
             pyepo_root = Path(__file__).resolve().parents[4]
             candidates.append(pyepo_root.parent / "L2R")
+            # Self-contained fallback: the L2R copy shipped inside this repo.
+            candidates.append(pyepo_root / "L2R")
 
         tried: List[str] = []
         for candidate in candidates:

@@ -14,7 +14,12 @@ from pyepo.model.l2r import (
 )
 
 PYEPO_ROOT = Path(__file__).resolve().parents[1]
-L2R_ROOT = PYEPO_ROOT.parent / "L2R"
+_EXTERNAL_L2R_ROOT = PYEPO_ROOT.parent / "L2R"
+L2R_ROOT = (
+    _EXTERNAL_L2R_ROOT
+    if (_EXTERNAL_L2R_ROOT / "pretrained").is_dir()
+    else PYEPO_ROOT / "L2R"
+)
 CHECKPOINT = L2R_ROOT / "pretrained" / "cvrp_best.pt"
 
 

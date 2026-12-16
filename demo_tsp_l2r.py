@@ -5,18 +5,14 @@ Run from the PyEPO repository root:
     C:\\Users\\spsye\\PyEPO\\.venv\\Scripts\\python.exe demo_tsp_l2r.py
 
 No training is involved. The L2R checkpoint at
-``../L2R/pretrained/tsp_best.pt`` is loaded once and the resulting tour is
-evaluated with the original PyEPO cost vector.
+``<l2r_root>/pretrained/tsp_best.pt`` is loaded once and the resulting tour is
+evaluated with the original PyEPO cost vector. By default the resolver uses a
+sibling ``../L2R`` if present, otherwise the bundled ``./L2R`` directory.
 """
-
-from pathlib import Path
 
 import numpy as np
 
 from pyepo.model.l2r import L2RModel
-
-PYEPO_ROOT = Path(__file__).resolve().parent
-L2R_ROOT = PYEPO_ROOT.parent / "L2R"
 
 NUM_NODES = 10
 SEED = 7
@@ -33,7 +29,7 @@ def main():
     )
     q = distances[np.triu_indices(NUM_NODES, k=1)]
 
-    model = L2RModel(NUM_NODES, l2r_path=L2R_ROOT)
+    model = L2RModel(NUM_NODES)
     model.setObj(q)
     x, obj = model.solve()
 

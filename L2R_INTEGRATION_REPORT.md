@@ -3,7 +3,9 @@
 日期：2026-12-16
 环境：Windows，CPU 推理，Python 3.12.13（`C:\Users\spsye\PyEPO\.venv\Scripts\python.exe`），pytest 9.2.0，PyEPO 2.2.7 可编辑安装，真实 checkpoint `C:\Users\spsye\L2R\pretrained\cvrp_best.pt`。
 
-本阶段没有修改 L2R 网络架构、没有重新训练 checkpoint；在 PyEPO 中注册了 `backend="l2r"` 工厂分发，没有引入 Gurobi 或新的大型依赖、没有 commit/push。
+本阶段没有修改 L2R 网络架构、没有重新训练 checkpoint；在 PyEPO 中注册了 `backend="l2r"` 工厂分发，没有引入 Gurobi 或新的大型依赖。
+
+> 后续更新：本阶段代码已提交并推送到用户 fork 的 `feature/pyeop-integration` 分支；`L2R/` 源码与预训练权重也已内置到 PyEPO 仓库，默认路径解析会在 `../L2R` 之后尝试仓库内置的 `./L2R`。
 
 ## 1. 实际新增与修改的文件
 
@@ -48,7 +50,7 @@ model.setObj(c)
 x, obj = model.solve()
 ```
 
-- 配置项：`l2r_path`、`checkpoint_path`、`device="cpu"`、`coords=None`。没有把个人电脑绝对路径写死为唯一方式；默认可以从环境变量、checkpoint 所在目录、PyEPO 同级 `L2R` 目录发现，且检查 `inference.py` 是否存在。
+- 配置项：`l2r_path`、`checkpoint_path`、`device="cpu"`、`coords=None`。没有把个人电脑绝对路径写死为唯一方式；默认可以从环境变量、checkpoint 所在目录、PyEPO 同级 `L2R` 目录以及仓库内置 `L2R` 目录发现，且检查 `inference.py` 是否存在。
 - 权重懒加载并缓存：同一模型对象多次 `solve()` 只创建一次求解器、只加载一次权重。`_get_solver()` 返回的求解器在 `setObj()` 后复用。
 - 每次 `setObj()` 保存当前一维成本向量并还原成完整对称成本矩阵，清空上一次诊断信息。每次 `solve()` 都基于**当前**成本矩阵恢复坐标：没有固定 `coords` 时直接恢复；传入固定 `coords` 且其两两距离与当前成本只差统一正比例缩放时使用固定坐标，否则发出警告并用当前成本恢复坐标（允许统一正比例缩放，不做逐轴缩放）。
 - `_run_l2r()` 调用真实的 `L2RSolver.solve(coords, demands, capacity)`，返回 L2R 路线列表；不包含任何预设路线 fallback。

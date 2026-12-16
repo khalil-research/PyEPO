@@ -118,7 +118,6 @@ x, obj = model.solve()   # obj == float(q @ x)，使用原始 q
 ## 3. 调用示例
 
 ```python
-from pathlib import Path
 import numpy as np
 from pyepo.model.l2r import L2RModel
 
@@ -127,7 +126,7 @@ coords = np.random.default_rng(7).uniform(size=(num_nodes, 2))
 d = np.sqrt(((coords[:, None] - coords[None, :]) ** 2).sum(axis=2))
 q = d[np.triu_indices(num_nodes, k=1)]          # PyEPO TSP 成本向量
 
-model = L2RModel(num_nodes, l2r_path=Path("../L2R"))
+model = L2RModel(num_nodes)  # 自动查找 ../L2R 或仓库内置 ./L2R
 model.setObj(q)                                 # 支持负成本
 x, obj = model.solve()
 
@@ -143,14 +142,22 @@ print(model.last_l2r_input["node_xy"].shape)    # (1, n, 2)
 
 ```python
 from pyepo.model import tspModel
-model = tspModel(10, backend="l2r", l2r_path=Path("../L2R"))
+model = tspModel(10, backend="l2r")
 ```
 
 未显式给 `l2r_path` 时按顺序尝试：`checkpoint_path` 所属 L2R 根目录、
-环境变量 `L2R_PATH`/`L2R_ROOT`、PyEPO 同级 `../L2R`。未显式给
-`checkpoint_path` 时使用 `<l2r_root>/pretrained/tsp_best.pt`（也可用环境变量
+环境变量 `L2R_PATH`/`L2R_ROOT`、PyEPO 同级 `../L2R`、PyEPO 仓库内置的
+`./L2R`。未显式给 `checkpoint_path` 时使用
+`<l2r_root>/pretrained/tsp_best.pt`（也可用环境变量
 `L2R_TSP_CHECKPOINT`/`L2R_CHECKPOINT`）。权重在构造模型时加载一次，后续
 `setObj`/`solve` 不重复加载。
+
+### 仓库内置 L2R
+
+本 PyEPO 仓库内置了 `L2R/` 目录（L2R 源码、`inference.py`、预训练权重、测试
+与报告，保留上游 MIT `LICENSE`），因此单独 clone PyEPO 也能运行上面两个 demo
+和本目录的测试。本地若同时存在同级开发目录 `../L2R`，默认优先使用它；如需强制
+使用仓库内置副本，传入 `l2r_path=Path("L2R")` 即可。
 
 ## 4. 运行方式与测试
 

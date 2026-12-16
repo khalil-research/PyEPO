@@ -13,8 +13,6 @@ the original (negative) cost vector q. L2R still searches using the 2D
 Euclidean proxy geometry, not the arbitrary original costs.
 """
 
-from pathlib import Path
-
 import numpy as np
 
 from pyepo.model import vrpModel
@@ -40,12 +38,6 @@ def build_demo_instance():
 
 
 def main():
-    pyepo_root = Path(__file__).resolve().parent
-    l2r_root = pyepo_root.parent / "L2R"
-    checkpoint = l2r_root / "pretrained" / "cvrp_best.pt"
-    if not checkpoint.is_file():
-        raise SystemExit(f"Missing L2R checkpoint: {checkpoint}")
-
     C, demands, q = build_demo_instance()
     model = vrpModel(
         20,
@@ -53,8 +45,6 @@ def main():
         capacity=50,
         num_vehicle=10,
         backend="l2r",
-        l2r_path=l2r_root,
-        checkpoint_path=checkpoint,
     )
 
     # q is the PyEPO cost vector (upper-triangle edge order). setObj builds C;

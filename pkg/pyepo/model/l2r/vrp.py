@@ -101,7 +101,8 @@ class L2RVRPModel(vrpABBase):
     Optional configuration:
         l2r_path: Path to the L2R checkout containing ``inference.py``. When
             omitted, ``L2R_PATH``/``L2R_ROOT`` is consulted, then a sibling
-            ``L2R`` directory next to this PyEPO checkout is tried.
+            ``L2R`` directory next to this PyEPO checkout, then the bundled
+            ``L2R`` directory inside the PyEPO root.
         checkpoint_path: L2R checkpoint. Defaults to
             ``<l2r_path>/pretrained/cvrp_best.pt``.
         device: Torch device string for L2R (default ``"cpu"``).
@@ -233,6 +234,8 @@ class L2RVRPModel(vrpABBase):
             # PyEPO / pkg / pyepo / model / l2r / vrp.py -> PyEPO root
             pyepo_root = Path(__file__).resolve().parents[4]
             candidates.append(pyepo_root.parent / "L2R")
+            # Self-contained fallback: the L2R copy shipped inside this repo.
+            candidates.append(pyepo_root / "L2R")
 
         tried: List[str] = []
         for candidate in candidates:
