@@ -34,7 +34,7 @@ def _try_import_backend(name: str) -> bool:
     return True
 
 
-for _backend in ("grb", "copt", "omo", "mpax", "ort"):
+for _backend in ("grb", "copt", "omo", "mpax", "ort", "l2r"):
     if _try_import_backend(_backend):
         __all__ += [_backend]
 
