@@ -258,7 +258,6 @@ def plot_cvrp(rows):
     diffs = np.array([float(r["l2r_gap_vs_baseline_pct"]) for r in rows])
     times = np.array([float(r["l2r_seconds"]) for r in rows])
     route_counts = [int(r["l2r_route_count"]) for r in rows]
-    repairs = [r["repair_applied"] == "True" for r in rows]
     num_vehicle = int(rows[0]["num_vehicle"])
 
     fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.6))
@@ -271,12 +270,11 @@ def plot_cvrp(rows):
         x - width / 2, baseline, width, label="NN + 2-opt baseline",
         color="#ff7f0e", alpha=0.88,
     )
-    for idx, (seed, value, repaired) in enumerate(zip(seeds, l2r, repairs)):
+    for idx, value in enumerate(l2r):
         ax_obj.bar(
             idx + width / 2, value, width,
             label="L2R" if idx == 0 else None,
             color="#1f77b4", alpha=0.88,
-            hatch="//" if repaired else None,
         )
     ax_obj.set_xticks(x)
     ax_obj.set_xticklabels([str(s) for s in seeds])
@@ -392,11 +390,53 @@ def plot_cvrp(rows):
 
     fig.suptitle(
         "CVRP benchmark (20 nodes, capacity 50, 10 seeds): "
-        "L2R vs NN+2-opt baseline (hatched = repaired; 10/10 feasible)",
+        "L2R vs NN+2-opt baseline (10/10 feasible)",
         fontsize=12.5,
     )
     fig.tight_layout()
     output = FIGURES / "fig_cvrp_benchmark.png"
+    fig.savefig(output, dpi=170)
+    plt.close(fig)
+    print(f"Saved {output}")
+
+
+def plot_cvrp_presentation(rows):
+    """Standalone CVRP objective-by-seed chart for presentation slides."""
+    rows = sorted(rows, key=lambda r: int(r["seed"]))
+    seeds = [int(r["seed"]) for r in rows]
+    baseline = np.array([float(r["baseline_obj"]) for r in rows])
+    l2r = np.array([float(r["l2r_obj"]) for r in rows])
+    x = np.arange(len(seeds))
+
+    fig, ax = plt.subplots(figsize=(10.5, 5.4))
+    width = 0.38
+    ax.bar(
+        x - width / 2, baseline, width, label="NN + 2-opt baseline",
+        color="#ff7f0e", alpha=0.88,
+    )
+    ax.bar(
+        x + width / 2, l2r, width, label="L2R",
+        color="#1f77b4", alpha=0.88,
+    )
+    for idx, value in enumerate(l2r):
+        ax.text(
+            idx + width / 2, value + 0.08, f"{value:.2f}",
+            ha="center", va="bottom", fontsize=8,
+        )
+    ax.set_xticks(x)
+    ax.set_xticklabels([str(s) for s in seeds])
+    ax.set_xlabel("Random seed")
+    ax.set_ylabel("CVRP objective (lower is better)")
+    ax.set_title(
+        "CVRP benchmark (20 nodes, capacity 50, 10 seeds): "
+        "L2R vs NN+2-opt baseline",
+    )
+    ax.grid(axis="y", alpha=0.25)
+    ymax = float(max(baseline.max(), l2r.max()))
+    ax.set_ylim(0, ymax * 1.16)
+    ax.legend(fontsize=9)
+    fig.tight_layout()
+    output = FIGURES / "fig_cvrp_objective.png"
     fig.savefig(output, dpi=170)
     plt.close(fig)
     print(f"Saved {output}")
@@ -408,6 +448,7 @@ def main():
     cvrp_rows = read_csv(RESULTS / "cvrp_benchmark.csv")
     plot_tsp(tsp_rows)
     plot_cvrp(cvrp_rows)
+    plot_cvrp_presentation(cvrp_rows)
 
 
 if __name__ == "__main__":
