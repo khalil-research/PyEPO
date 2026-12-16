@@ -24,7 +24,7 @@ from scipy.sparse import coo_matrix
 
 from pyepo.model import vrpModel
 from pyepo.model.l2r import L2RModel
-from pyepo.model.l2r.pipeline import solve_from_model
+from pyepo.model.l2r.pipeline import solve_cvrp_from_model
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "experiments" / "results"
@@ -401,7 +401,7 @@ def run_cvrp(args):
         }
         try:
             t0 = time.perf_counter()
-            result = solve_from_model(model, q)
+            result = solve_cvrp_from_model(model, q)
             l2r_time = time.perf_counter() - t0
             rec.update(
                 {
@@ -414,6 +414,8 @@ def run_cvrp(args):
                     "l2r_seconds": l2r_time,
                     "mds_kind": result.mds_kind,
                     "cost_shift": float(result.cost_shift),
+                    "repair_applied": bool(result.repair_applied),
+                    "repair_actions": " | ".join(result.repair_actions),
                     "initial_stress": float(result.initial_stress),
                     "final_stress": float(result.final_stress),
                     "error": "",
@@ -436,6 +438,8 @@ def run_cvrp(args):
                     "l2r_seconds": "",
                     "mds_kind": "",
                     "cost_shift": "",
+                    "repair_applied": False,
+                    "repair_actions": "",
                     "initial_stress": "",
                     "final_stress": "",
                     "error": f"{type(exc).__name__}: {exc}",
