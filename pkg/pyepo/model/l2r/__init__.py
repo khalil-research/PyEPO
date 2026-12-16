@@ -10,6 +10,16 @@ from .cvrp import (
     CVRPProblem,
     routes_to_edge_vector,
 )
+from .cvrp_cost import (
+    CVRPCostInversion,
+    invert_cvrp_costs,
+    potential_shift_cvrp_costs,
+)
+from .cvrp_inference import (
+    CVRPInferenceAdapter,
+    local_true_cost_submatrix,
+    true_cost_row,
+)
 from .cvrp_input import (
     CVRPInput,
     GlobalNormalization,
@@ -33,6 +43,8 @@ from .pipeline import (
     PipelineResult,
     adapt_l2r_input,
     run_l2r,
+    solve_cvrp_from_model,
+    solve_cvrp_pipeline,
     solve_from_model,
     solve_pipeline,
 )
@@ -63,6 +75,8 @@ __all__ = [
     "CVRPEnv",
     "CVRPEnvironment",
     "CVRPEnvironmentError",
+    "CVRPCostInversion",
+    "CVRPInferenceAdapter",
     "CVRPInput",
     "CVRPProblem",
     "CVRPTrace",
@@ -90,16 +104,22 @@ __all__ = [
     "compatibility_reference",
     "cost_to_coordinates",
     "diagnose_cost_proxy_alignment",
+    "invert_cvrp_costs",
+    "local_true_cost_submatrix",
     "normalize_coordinates",
     "normalize_demands",
     "normalize_global_coordinates",
+    "potential_shift_cvrp_costs",
     "prepare_cvrp_input",
     "proxy_distance_matrix",
     "refine_stress",
     "run_l2r",
+    "solve_cvrp_from_model",
+    "solve_cvrp_pipeline",
     "solve_from_model",
     "solve_pipeline",
     "stress",
     "stress_gradient",
     "routes_to_edge_vector",
+    "true_cost_row",
 ]

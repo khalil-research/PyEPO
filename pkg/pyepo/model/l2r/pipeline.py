@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING, Any, Mapping
 
 import numpy as np
 
+from .cvrp_cost import potential_shift_cvrp_costs
+from .cvrp_inference import CVRPInferenceAdapter
 from .cvrp_input import normalize_demands, normalize_global_coordinates
 from .geometry import _validate_tolerance
 from .mds import (
@@ -35,6 +37,8 @@ __all__ = [
     "PipelineResult",
     "adapt_l2r_input",
     "run_l2r",
+    "solve_cvrp_from_model",
+    "solve_cvrp_pipeline",
     "solve_from_model",
     "solve_pipeline",
 ]
@@ -82,15 +86,23 @@ class PipelineResult:
 
     ``cost_matrix`` is the untouched original matrix and ``route_cost`` and
     ``objective`` are evaluated on it. ``geometry_cost_matrix`` is the
-    nonnegative proxy actually used for MDS and stress; it equals the original
-    matrix plus the uniform off-diagonal ``cost_shift`` when negative costs
-    were present. ``initial_stress`` and ``final_stress`` are evaluated on
+    nonnegative proxy actually used for MDS and stress.  With the legacy
+    ``cost_transform="uniform"`` it equals the original matrix plus the
+    uniform off-diagonal ``cost_shift``.  With
+    ``cost_transform="cvrp_potential"`` it equals ``C + p_i + p_j`` where
+    ``p[depot] = 0`` and ``p[customer] = cost_shift``; every legal CVRP
+    solution then gains the constant ``2 * n_customers * cost_shift`` in the
+    shifted objective, which is used only as a geometric proxy.
+    ``initial_stress`` and ``final_stress`` are evaluated on
     ``geometry_cost_matrix``, not on the shifted objective.
 
     ``decision_vector`` is the complete-graph undirected edge indicator in
         PyEPO upper-triangle edge order, ``cost_vector`` is its edge-cost vector
     ``q`` from the original matrix, and ``objective`` is ``q @ decision_vector``.
     ``mds_kind`` records the double-centred spectral branch used for ``X0``.
+    ``inference_adapter`` is the retaining adapter used for
+    ``cost_transform="cvrp_potential"``; it exposes the original cost matrix
+    and true-cost row/local-submatrix helpers for future cost injection.
     """
 
     cost_matrix: np.ndarray
@@ -107,6 +119,8 @@ class PipelineResult:
     geometry_cost_matrix: np.ndarray | None = None
     cost_shift: float = 0.0
     mds_kind: str | None = None
+    cost_transform: str = "uniform"
+    inference_adapter: Any = None
 
 
 def _instance_value(instance_data: Any, name: str) -> Any:
@@ -415,12 +429,22 @@ def solve_pipeline(
     tolerance: float = 1e-9,
     skip_tolerance: float = 1e-10,
     validation_tolerance: float = 1e-8,
+    cost_transform: str = "uniform",
 ) -> PipelineResult:
     """Run q/C -> optional cost shift -> MDS -> stress -> adapted L2R -> (w, qᵀw).
 
     ``C`` is the original CVRP pairwise cost matrix. Negative off-diagonal
-    costs are allowed: they are validated, shifted uniformly by ``cost_shift``
-    only for the geometric proxy, and retained unchanged in ``cost_matrix``.
+    costs are allowed; they are retained unchanged in ``cost_matrix`` and are
+    shifted only for the geometric proxy.  The default legacy
+    ``cost_transform="uniform"`` adds ``cost_shift`` to every off-diagonal
+    entry (it preserves TSP-style fixed-edge-count rankings, not general CVRP
+    rankings).  ``cost_transform="cvrp_potential"`` instead adds
+    ``cost_shift`` to depot edges and ``2 * cost_shift`` to customer-customer
+    edges with the minimal value making all geometry costs nonnegative; every
+    legal CVRP solution then gains the same constant
+    ``2 * n_customers * cost_shift`` before original-cost evaluation.  The
+    :func:`solve_cvrp_pipeline` wrapper selects that CVRP transform.
+
     ``geometry_cost_matrix``, ``initial_coords``, ``refined_coords`` and the
     stress values all refer to the shifted nonnegative proxy. MDS classifies
     its double-centred spectrum as exact rank<=2, PSD rank>2, or non-PSD and
@@ -432,6 +456,11 @@ def solve_pipeline(
     The returned ``cost_matrix`` is an unmodified copy of ``C``; ``route_cost``
     and ``objective`` are evaluated on it, never on the surrogate geometry.
     """
+    if cost_transform not in {"uniform", "cvrp_potential"}:
+        raise ValueError(
+            "cost_transform must be 'uniform' or 'cvrp_potential', "
+            f"got {cost_transform!r}."
+        )
     validation_tolerance = _validate_tolerance(validation_tolerance)
     # Accept negative costs for the explicit shift, but keep an untouched copy
     # for final evaluation. Other invalid matrix shapes/values still raise.
@@ -444,7 +473,12 @@ def solve_pipeline(
     num_nodes = int(cost_matrix.shape[0])
     demands, capacity, num_vehicle = _validate_instance(instance_data, num_nodes)
 
-    geometry_cost_matrix, cost_shift = _shift_negative_costs(base_matrix)
+    if cost_transform == "uniform":
+        geometry_cost_matrix, cost_shift = _shift_negative_costs(base_matrix)
+    else:
+        geometry_cost_matrix, cost_shift = potential_shift_cvrp_costs(
+            base_matrix, tolerance=validation_tolerance
+        )
     X0, mds_info = _mds_embedding(
         geometry_cost_matrix, tolerance=validation_tolerance
     )
@@ -457,6 +491,19 @@ def solve_pipeline(
         validation_tolerance=validation_tolerance,
     )
     X_star = refinement.coords
+
+    inference_adapter: CVRPInferenceAdapter | None = None
+    if cost_transform == "cvrp_potential":
+        if isinstance(solver, CVRPInferenceAdapter):
+            solver.set_original_cost_matrix(
+                cost_matrix, tolerance=validation_tolerance
+            )
+            inference_adapter = solver
+        else:
+            inference_adapter = CVRPInferenceAdapter(
+                solver, original_cost_matrix=cost_matrix
+            )
+        solver = inference_adapter
 
     device = _pipeline_device(instance_data, solver)
     l2r_input = adapt_l2r_input(X_star, instance_data, device=device)
@@ -485,6 +532,36 @@ def solve_pipeline(
         geometry_cost_matrix=geometry_cost_matrix,
         cost_shift=float(cost_shift),
         mds_kind=str(mds_info["mds_kind"]),
+        cost_transform=cost_transform,
+        inference_adapter=inference_adapter,
+    )
+
+
+def solve_cvrp_pipeline(
+    C: Any,
+    instance_data: Any,
+    solver: Any,
+    *,
+    max_iter: int = 500,
+    tolerance: float = 1e-9,
+    skip_tolerance: float = 1e-10,
+    validation_tolerance: float = 1e-8,
+) -> PipelineResult:
+    """CVRP pipeline using the minimal customer-node potential shift.
+
+    This is :func:`solve_pipeline` with ``cost_transform="cvrp_potential"``.
+    It runs through :class:`CVRPInferenceAdapter`, which retains the original
+    cost matrix for true-cost lookups without changing L2R's rollout.
+    """
+    return solve_pipeline(
+        C,
+        instance_data,
+        solver,
+        max_iter=max_iter,
+        tolerance=tolerance,
+        skip_tolerance=skip_tolerance,
+        validation_tolerance=validation_tolerance,
+        cost_transform="cvrp_potential",
     )
 
 
@@ -497,6 +574,7 @@ def solve_from_model(
     skip_tolerance: float = 1e-10,
     validation_tolerance: float = 1e-8,
     solver: Any = None,
+    cost_transform: str = "uniform",
 ) -> PipelineResult:
     """Build ``C`` through the existing ``L2RVRPModel.setObj`` and run the pipeline.
 
@@ -532,6 +610,7 @@ def solve_from_model(
         tolerance=tolerance,
         skip_tolerance=skip_tolerance,
         validation_tolerance=validation_tolerance,
+        cost_transform=cost_transform,
     )
     x = model.routes_to_x(result.routes)
     objective = float(model.c @ x)
@@ -560,4 +639,33 @@ def solve_from_model(
         decision_vector=np.asarray(x, dtype=np.float64).copy(),
         cost_vector=np.array(model.c, dtype=np.float64, copy=True),
         objective=objective,
+    )
+
+
+def solve_cvrp_from_model(
+    model: Any,
+    cost_vector: Any,
+    *,
+    max_iter: int = 500,
+    tolerance: float = 1e-9,
+    skip_tolerance: float = 1e-10,
+    validation_tolerance: float = 1e-8,
+    solver: Any = None,
+) -> PipelineResult:
+    """Build the matrix from a PyEPO cost vector and solve via CVRP transform.
+
+    This reuses ``model.setObj`` for the PyEPO edge ordering and selects the
+    potential-shift CVRP pipeline.  The PyEPO-compatible feasibility checks
+    in :func:`solve_from_model` still apply, and the returned objective is
+    priced on the original (unshifted) cost vector.
+    """
+    return solve_from_model(
+        model,
+        cost_vector,
+        max_iter=max_iter,
+        tolerance=tolerance,
+        skip_tolerance=skip_tolerance,
+        validation_tolerance=validation_tolerance,
+        solver=solver,
+        cost_transform="cvrp_potential",
     )
