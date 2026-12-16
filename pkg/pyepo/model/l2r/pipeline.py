@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Mapping
 
 import numpy as np
 
+from .cvrp_input import normalize_demands, normalize_global_coordinates
 from .geometry import _validate_tolerance
 from .mds import (
     StressResult,
@@ -209,29 +210,23 @@ def adapt_l2r_input(coords: Any, instance_data: Any, *, device: Any = None) -> L
     if demands_raw.ndim != 1:
         raise ValueError("demands must be a one-dimensional numeric array.")
     num_nodes = int(demands_raw.shape[0]) + 1
-    coords_arr = _validate_coords(coords, num_nodes)
+    _validate_coords(coords, num_nodes)
+    coordinate_normalization = normalize_global_coordinates(coords)
+    coords_arr = coordinate_normalization.coordinates
 
-    if not np.isfinite(demands_raw).all():
-        raise ValueError("demands must contain only finite values.")
-    if np.any(demands_raw < 0.0):
-        raise ValueError("demands must be non-negative.")
     capacity_raw = np.asarray(_instance_value(instance_data, "capacity"), dtype=np.float64)
     if capacity_raw.ndim != 0:
         raise ValueError("capacity must be a finite positive scalar.")
     capacity = float(capacity_raw)
     if not math.isfinite(capacity) or capacity <= 0.0:
         raise ValueError("capacity must be a finite positive scalar.")
-    if np.any(demands_raw > capacity):
-        raise ValueError("each customer demand must not exceed capacity.")
+    normalized_demand_data = normalize_demands(demands_raw, capacity)
+    normalized_demands = np.asarray(normalized_demand_data, dtype=np.float64)
 
     # Same normalization as L2RSolver.solve in L2R/inference.py.
-    xy_min = coords_arr.min(axis=0)
-    xy_max = coords_arr.max(axis=0)
-    scale = float(np.max(xy_max - xy_min))
-    if scale <= 0.0:
-        scale = 1.0
-    normalized_xy = (coords_arr - xy_min) / scale
-    normalized_demands = np.clip(demands_raw / capacity, 0.0, 1.0)
+    xy_min = coordinate_normalization.offset
+    scale = coordinate_normalization.scale
+    normalized_xy = coordinate_normalization.normalized_coordinates
 
     torch_device = _instance_device(instance_data, device)
     try:
