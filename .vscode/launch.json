@@ -42,6 +42,7 @@
         "tests/test_l2r_pipeline.py",
         "tests/test_l2r_tsp.py",
         "tests/test_l2r_bundled.py",
+        "tests/test_l2r_cvrp.py",
         "-v"
       ],
       "cwd": "${workspaceFolder}",

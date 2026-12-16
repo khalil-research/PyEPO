@@ -1,3 +1,10 @@
+from .cvrp import (
+    CVRPEnv,
+    CVRPEnvironment,
+    CVRPEnvironmentError,
+    CVRPProblem,
+    routes_to_edge_vector,
+)
 from .geometry import L2RGeometryError, cost_to_coordinates
 from .mds import StressResult, classical_mds, refine_stress, stress, stress_gradient
 from .pipeline import (
@@ -12,6 +19,10 @@ from .tsp import L2RModel
 from .vrp import L2RSolutionError, L2RVRPModel
 
 __all__ = [
+    "CVRPEnv",
+    "CVRPEnvironment",
+    "CVRPEnvironmentError",
+    "CVRPProblem",
     "L2RGeometryError",
     "L2RInput",
     "L2RModel",
@@ -28,4 +39,5 @@ __all__ = [
     "solve_pipeline",
     "stress",
     "stress_gradient",
+    "routes_to_edge_vector",
 ]
