@@ -1,3 +1,8 @@
+from .cost_diagnostics import (
+    CostProxyAlignment,
+    diagnose_cost_proxy_alignment,
+    proxy_distance_matrix,
+)
 from .cvrp import (
     CVRPEnv,
     CVRPEnvironment,
@@ -14,6 +19,13 @@ from .cvrp_input import (
     normalize_global_coordinates,
     prepare_cvrp_input,
 )
+from .cvrp_trace import (
+    CVRPTrace,
+    CVRPTracer,
+    CandidateSpaceRecord,
+    TracedCVRPSolveResult,
+    TracedCVRPStep,
+)
 from .geometry import L2RGeometryError, cost_to_coordinates
 from .mds import StressResult, classical_mds, refine_stress, stress, stress_gradient
 from .pipeline import (
@@ -25,14 +37,37 @@ from .pipeline import (
     solve_pipeline,
 )
 from .tsp import L2RModel
+from .upper_trace import (
+    AAFMRecord,
+    AAFMReference,
+    AAFMStatistics,
+    CompatibilityRecord,
+    CompatibilityReference,
+    UpperStaticTrace,
+    UpperStepTrace,
+    UpperTraceRun,
+    UpperTraceSession,
+    aafm_official_statistics,
+    aafm_stable_reference,
+    compatibility_reference,
+)
 from .vrp import L2RSolutionError, L2RVRPModel
 
 __all__ = [
+    "AAFMRecord",
+    "AAFMReference",
+    "AAFMStatistics",
+    "CompatibilityRecord",
+    "CompatibilityReference",
+    "CostProxyAlignment",
     "CVRPEnv",
     "CVRPEnvironment",
     "CVRPEnvironmentError",
     "CVRPInput",
     "CVRPProblem",
+    "CVRPTrace",
+    "CVRPTracer",
+    "CandidateSpaceRecord",
     "GlobalNormalization",
     "L2RGeometryError",
     "L2RInput",
@@ -42,13 +77,24 @@ __all__ = [
     "NormalizedDemands",
     "PipelineResult",
     "StressResult",
+    "TracedCVRPSolveResult",
+    "TracedCVRPStep",
+    "UpperStaticTrace",
+    "UpperStepTrace",
+    "UpperTraceRun",
+    "UpperTraceSession",
     "adapt_l2r_input",
+    "aafm_official_statistics",
+    "aafm_stable_reference",
     "classical_mds",
+    "compatibility_reference",
     "cost_to_coordinates",
+    "diagnose_cost_proxy_alignment",
     "normalize_coordinates",
     "normalize_demands",
     "normalize_global_coordinates",
     "prepare_cvrp_input",
+    "proxy_distance_matrix",
     "refine_stress",
     "run_l2r",
     "solve_from_model",

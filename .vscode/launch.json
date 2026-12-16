@@ -44,6 +44,7 @@
         "tests/test_l2r_bundled.py",
         "tests/test_l2r_cvrp.py",
         "tests/test_l2r_cvrp_input.py",
+        "tests/test_l2r_upper_trace.py",
         "-v"
       ],
       "cwd": "${workspaceFolder}",
