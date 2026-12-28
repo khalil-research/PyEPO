@@ -174,6 +174,7 @@ class TestProblemConstructorValidation:
                 vrpMTZModel(*args)
 
 
+@requires_gurobi
 class TestProblemConfigIsolation:
     """get_config snapshots are independent of the model."""
 
