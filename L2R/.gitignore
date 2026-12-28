@@ -1,0 +1,8 @@
+.vscode
+*.pyc
+__pycache__/**
+result_*
+*.log
+tests/
+scripts/
+dataset/

@@ -1,0 +1,48 @@
+{
+  "seed": 42,
+  "data": {
+    "num_nodes": 8,
+    "num_customers": 7,
+    "num_features": 5,
+    "train_size": 64,
+    "val_size": 16,
+    "test_size": 20,
+    "demands": [2, 2, 2, 2, 2, 2, 2],
+    "capacity": 8.0,
+    "num_vehicle": 4,
+    "feature_scheme": "spatial_basis_v1"
+  },
+  "predictor": {
+    "name": "linear",
+    "bias": true
+  },
+  "training": {
+    "optimizer": "adam",
+    "learning_rate": 0.001,
+    "epochs": 10,
+    "batch_size": 4,
+    "weight_decay": 0.0
+  },
+  "geometry": {
+    "edm_tolerance": 1e-8,
+    "stress_max_iter": 200,
+    "stress_ftol": 1e-7,
+    "stress_skip_tolerance": 1e-10
+  },
+  "l2r": {
+    "device": "cpu",
+    "processes": 1,
+    "solve_ratio": 1.0,
+    "repair_infeasible_routes": true,
+    "l2r_path": null,
+    "checkpoint_path": null
+  },
+  "evaluation": {
+    "oracle_gap_samples": 5
+  },
+  "experiments": [
+    {"id": "A_mse_linear", "loss": "mse", "solver": "none"},
+    {"id": "B_spo_plus_exact", "loss": "spo_plus", "solver": "exact"},
+    {"id": "C_spo_plus_l2r", "loss": "spo_plus", "solver": "l2r"}
+  ]
+}

@@ -12,16 +12,24 @@ from __future__ import annotations
 import importlib
 from typing import Any
 
-_BACKENDS: dict[str, str] = {
+_BACKENDS: dict[str, str] = { #记录了不同求解器的模块位置
     "gurobi": "pyepo.model.grb",
     "copt": "pyepo.model.copt",
     "pyomo": "pyepo.model.omo",
     "ortools": "pyepo.model.ort",
     "mpax": "pyepo.model.mpax",
+    "l2r": "pyepo.model.l2r",
 }
 
 _TSP: dict[str, str] = {"DFJ": "tspDFJModel", "GG": "tspGGModel", "MTZ": "tspMTZModel"}
-_VRP: dict[str, str] = {"RCI": "vrpRCIModel", "MTZ": "vrpMTZModel"}
+_VRP: dict[str, str] = {"RCI": "vrpRCIModel", "MTZ": "vrpMTZModel"} #多个求解器
+_L2R_TSP: dict[str, str] = {
+    "DFJ": "L2RModel",
+    "GG": "L2RModel",
+    "MTZ": "L2RModel",
+    "L2R": "L2RModel",
+}
+_L2R_VRP: dict[str, str] = {"RCI": "L2RVRPModel", "L2R": "L2RVRPModel"}
 
 
 def _class_for(backend: str, name: str) -> type[Any]:
@@ -88,13 +96,23 @@ def tspModel(num_nodes, *, backend="gurobi", formulation="DFJ", **kwargs):
     Args:
         num_nodes (int): number of nodes
         backend (str): solver backend; one of ``"gurobi"``, ``"copt"``, ``"pyomo"``
-        formulation (str): ILP formulation; one of ``"DFJ"``, ``"GG"``, ``"MTZ"`` (``"DFJ"`` on gurobi and copt only)
+        formulation (str): ILP formulation; one of ``"DFJ"``, ``"GG"``, ``"MTZ"`` (``"DFJ"`` on gurobi and copt only).
+            The L2R backend accepts any of these names as well as ``"L2R"``; all
+            select the same heuristic :class:`pyepo.model.l2r.L2RModel`.
+        backend (str): solver backend; one of ``"gurobi"``, ``"copt"``, ``"pyomo"``,
+            ``"ortools"``, ``"mpax"``, or ``"l2r"``
+
+    On the ``"l2r"`` backend, ``kwargs`` may include ``l2r_path``,
+    ``checkpoint_path``, ``device`` and the MDS/stress options; see
+    :class:`pyepo.model.l2r.L2RModel`.
     """
-    return _class_for(backend, _formulation(_TSP, formulation, "TSP"))(num_nodes, **kwargs)
+    table = _L2R_TSP if backend == "l2r" else _TSP
+    return _class_for(backend, _formulation(table, formulation, "TSP"))(num_nodes, **kwargs)
 
 
 def vrpModel(
-    num_nodes, demands, capacity, num_vehicle, *, backend="gurobi", formulation="RCI", **kwargs
+    num_nodes, demands, capacity, num_vehicle, * #后面的参数必须通过关键字判定
+      , backend="gurobi", formulation="RCI", **kwargs #可以接收额外的参数 可以利用这个传入L2R的模型权重、运行设备
 ):
     """
     Capacitated vehicle routing.
@@ -104,8 +122,15 @@ def vrpModel(
         demands (list): per-customer demands with length ``num_nodes - 1``
         capacity (float): vehicle capacity
         num_vehicle (int): number of vehicles
-        backend (str): solver backend; one of ``"gurobi"``, ``"copt"``, ``"pyomo"``
-        formulation (str): ILP formulation; ``"RCI"`` or ``"MTZ"`` (``"RCI"`` on gurobi and copt only)
+        backend (str): solver backend; one of ``"gurobi"``, ``"copt"``, ``"pyomo"``,
+            ``"ortools"``, ``"mpax"``, or ``"l2r"``
+        formulation (str): ILP formulation; ``"RCI"`` or ``"MTZ"`` (``"RCI"`` on gurobi
+            and copt only). The L2R backend accepts ``"RCI"`` (the default) or ``"L2R"``,
+            both of which return the CVRP model solved by the L2R network.
+
+    On the ``"l2r"`` backend, ``kwargs`` may include ``l2r_path``, ``checkpoint_path``,
+    ``device`` and ``coords``; see :class:`pyepo.model.l2r.L2RVRPModel`.
     """
-    cls = _class_for(backend, _formulation(_VRP, formulation, "VRP"))
+    table = _L2R_VRP if backend == "l2r" else _VRP
+    cls = _class_for(backend, _formulation(table, formulation, "VRP"))
     return cls(num_nodes, demands, capacity, num_vehicle, **kwargs)
