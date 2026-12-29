@@ -1051,6 +1051,14 @@ def test_problem_repr():
     assert "max" in text and "5 vars" in text and "cost dim=5" in text
 
 
+def test_compile_rejects_unknown_backend():
+    x = dsl.Variable(2)
+    c = dsl.Parameter(2)
+
+    with pytest.raises(NotImplementedError, match="DSL backend 'nope' is not supported"):
+        dsl.Problem(dsl.Minimize(c @ x), [x.sum() >= 0]).compile("nope")
+
+
 @requires_gurobi
 class TestQuadObjectiveSolveOnly:
     """Quadratic objective term: compile warns, solving still works."""

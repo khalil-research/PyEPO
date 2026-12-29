@@ -9,31 +9,10 @@ backend-specific class.
 
 from __future__ import annotations
 
-import importlib
-from typing import Any
-
-_BACKENDS: dict[str, str] = {
-    "gurobi": "pyepo.model.grb",
-    "copt": "pyepo.model.copt",
-    "pyomo": "pyepo.model.omo",
-    "ortools": "pyepo.model.ort",
-    "mpax": "pyepo.model.mpax",
-}
+from pyepo.model._registry import problem_class
 
 _TSP: dict[str, str] = {"DFJ": "tspDFJModel", "GG": "tspGGModel", "MTZ": "tspMTZModel"}
 _VRP: dict[str, str] = {"RCI": "vrpRCIModel", "MTZ": "vrpMTZModel"}
-
-
-def _class_for(backend: str, name: str) -> type[Any]:
-    """Resolve a problem class by name on the selected backend."""
-    try:
-        module = _BACKENDS[backend]
-    except KeyError:
-        raise ValueError(f"unknown backend {backend!r}; choose from {list(_BACKENDS)}") from None
-    cls = getattr(importlib.import_module(module), name, None)
-    if cls is None:
-        raise ValueError(f"this problem is not available on backend {backend!r}")
-    return cls
 
 
 def _formulation(table: dict[str, str], name: str, kind: str) -> str:
@@ -54,7 +33,7 @@ def shortestPathModel(grid, *, backend="gurobi", **kwargs):
         grid (tuple): grid size ``(h, w)``
         backend (str): solver backend; one of ``"gurobi"``, ``"copt"``, ``"pyomo"``, ``"ortools"``, ``"mpax"``
     """
-    return _class_for(backend, "shortestPathModel")(grid, **kwargs)
+    return problem_class(backend, "shortestPathModel")(grid, **kwargs)
 
 
 def knapsackModel(weights, capacity, *, backend="gurobi", **kwargs):
@@ -66,7 +45,7 @@ def knapsackModel(weights, capacity, *, backend="gurobi", **kwargs):
         capacity (ndarray): per-dimension capacity with length ``dim``
         backend (str): solver backend; one of ``"gurobi"``, ``"copt"``, ``"pyomo"``, ``"ortools"``, ``"mpax"``
     """
-    return _class_for(backend, "knapsackModel")(weights, capacity, **kwargs)
+    return problem_class(backend, "knapsackModel")(weights, capacity, **kwargs)
 
 
 def portfolioModel(num_assets, covariance, *, backend="gurobi", **kwargs):
@@ -78,7 +57,7 @@ def portfolioModel(num_assets, covariance, *, backend="gurobi", **kwargs):
         covariance (ndarray): covariance matrix of the asset returns
         backend (str): solver backend; one of ``"gurobi"``, ``"copt"``, ``"pyomo"``
     """
-    return _class_for(backend, "portfolioModel")(num_assets, covariance, **kwargs)
+    return problem_class(backend, "portfolioModel")(num_assets, covariance, **kwargs)
 
 
 def tspModel(num_nodes, *, backend="gurobi", formulation="DFJ", **kwargs):
@@ -90,7 +69,7 @@ def tspModel(num_nodes, *, backend="gurobi", formulation="DFJ", **kwargs):
         backend (str): solver backend; one of ``"gurobi"``, ``"copt"``, ``"pyomo"``
         formulation (str): ILP formulation; one of ``"DFJ"``, ``"GG"``, ``"MTZ"`` (``"DFJ"`` on gurobi and copt only)
     """
-    return _class_for(backend, _formulation(_TSP, formulation, "TSP"))(num_nodes, **kwargs)
+    return problem_class(backend, _formulation(_TSP, formulation, "TSP"))(num_nodes, **kwargs)
 
 
 def vrpModel(
@@ -107,5 +86,5 @@ def vrpModel(
         backend (str): solver backend; one of ``"gurobi"``, ``"copt"``, ``"pyomo"``
         formulation (str): ILP formulation; ``"RCI"`` or ``"MTZ"`` (``"RCI"`` on gurobi and copt only)
     """
-    cls = _class_for(backend, _formulation(_VRP, formulation, "VRP"))
+    cls = problem_class(backend, _formulation(_VRP, formulation, "VRP"))
     return cls(num_nodes, demands, capacity, num_vehicle, **kwargs)

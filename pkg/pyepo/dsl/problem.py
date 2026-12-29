@@ -192,33 +192,11 @@ class Problem:
                 "Quadratic objective term: the compiled model is solve-only; "
                 "training methods and regret metrics require a linear objective."
             )
-        # route to the backend compiler
-        if backend == "gurobi":
-            from pyepo.model.grb.compile import compileProblem
+        from pyepo.model._registry import BACKENDS, compile_problem
 
-            return compileProblem(self, **kwargs)
-
-        if backend == "copt":
-            from pyepo.model.copt.compile import compileProblem
-
-            return compileProblem(self, **kwargs)
-
-        if backend == "pyomo":
-            from pyepo.model.omo.compile import compileProblem
-
-            return compileProblem(self, **kwargs)
-
-        if backend == "ortools":
-            from pyepo.model.ort.compile import compileProblem
-
-            return compileProblem(self, **kwargs)
-
-        if backend == "mpax":
-            from pyepo.model.mpax.compile import compileProblem
-
-            return compileProblem(self, **kwargs)
-
-        raise NotImplementedError(
-            f"DSL backend {backend!r} is not supported "
-            "(available: 'gurobi', 'copt', 'pyomo', 'ortools', 'mpax')."
-        )
+        if backend not in BACKENDS:
+            raise NotImplementedError(
+                f"DSL backend {backend!r} is not supported "
+                f"(available: {', '.join(repr(name) for name in BACKENDS)})."
+            )
+        return compile_problem(self, backend, **kwargs)
