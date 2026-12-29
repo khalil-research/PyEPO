@@ -301,7 +301,7 @@ class tspABBase(optModel):
         """
         rhs = validate_constraint(coefs, rhs, self.num_cost)
         # normalize to numpy so replay on copy/relax avoids per-element GPU sync
-        coefs = costToNumpy(coefs).copy()
+        coefs = costToNumpy(coefs, dtype=None).copy()
         new_model = self.copy()
         new_model._extra_constrs.append((coefs, rhs))
         new_model._addExtraConstr(coefs, rhs)
@@ -449,7 +449,7 @@ class vrpABBase(optModel):
         """
         rhs = validate_constraint(coefs, rhs, self.num_cost)
         # normalize to numpy so replay on copy avoids per-element solver-var sync
-        coefs = costToNumpy(coefs).copy()
+        coefs = costToNumpy(coefs, dtype=None).copy()
         new_model = self.copy()
         new_model._extra_constrs.append((coefs, rhs))
         new_model._addExtraConstr(coefs, rhs)

@@ -112,7 +112,7 @@ class vrpRCIModel(vrpABModel):
             c: cost vector aligned with ``self.edges``
         """
         validate_objective_shape(c, self.num_cost)
-        c = costToNumpy(c)
+        c = costToNumpy(c, dtype=None)
         # batch C-level coefficient update
         self._model.setAttr("Obj", self._cost_vars, c.tolist())
 
@@ -232,7 +232,7 @@ class vrpMTZModel(vrpABModel):
             c: cost vector aligned with ``self.edges`` (one cost per undirected edge)
         """
         validate_objective_shape(c, self.num_cost)
-        c = costToNumpy(c)
+        c = costToNumpy(c, dtype=None)
         # each undirected edge maps to 2 directed vars; both get coefficient c[k]
         self._model.setAttr("Obj", self._cost_vars, np.repeat(c, 2).tolist())
 

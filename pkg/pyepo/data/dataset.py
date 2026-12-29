@@ -17,6 +17,7 @@ from tqdm import tqdm
 from pyepo import EPO
 from pyepo._validation import validate_positive_int, validate_probability
 from pyepo.model.opt import optModel
+from pyepo.utils import costToNumpy
 
 if TYPE_CHECKING:
     from pyepo.model.mpax import optMpaxModel as _optMpaxModelT
@@ -49,9 +50,18 @@ def _validate_inputs(
     return feats, costs
 
 
-def _as_float_tensor(data) -> torch.Tensor:
-    """Convert dataset arrays to the common float32 tensor representation."""
-    return torch.as_tensor(data, dtype=torch.float32)
+def _as_float_tensor(data, dtype: torch.dtype = torch.float32) -> torch.Tensor:
+    """Convert dataset arrays to the requested floating-point representation."""
+    return torch.as_tensor(data, dtype=dtype)
+
+
+def _as_label_costs(costs, dtype: torch.dtype):
+    """Solve for the same coefficient precision that the dataset stores."""
+    if dtype not in (torch.float32, torch.float64):
+        raise ValueError("Dataset dtype must be torch.float32 or torch.float64.")
+    if isinstance(costs, torch.Tensor):
+        return costs.to(dtype=dtype)
+    return np.asarray(costs, dtype=np.float64 if dtype == torch.float64 else np.float32)
 
 
 def _solution_to_numpy(
@@ -90,6 +100,7 @@ class optDataset(Dataset):
         costs: np.ndarray | torch.Tensor,
         *,
         solve_batch_size: int = 128,
+        dtype: torch.dtype = torch.float32,
     ) -> None:
         """
         Build the dataset and precompute optimal labels.
@@ -100,6 +111,7 @@ class optDataset(Dataset):
             costs: costs of objective function
             solve_batch_size: maximum MPAX precomputation batch size; other
                 backends keep their sequential solve path.
+            dtype: dataset precision (torch.float32 or torch.float64; not solver precision)
         """
         validate_positive_int(solve_batch_size, "solve_batch_size")
         self.solve_batch_size = solve_batch_size
@@ -107,13 +119,14 @@ class optDataset(Dataset):
         self.model = model
         # data
         self.feats = feats
-        self.costs = costs
-        # find optimal solutions
+        self.costs = _as_label_costs(costs, dtype)
+        # Label the stored coefficients, not a higher-precision vector that is
+        # rounded only after solving.
         sols, objs = self._get_sols()
-        self.feats = _as_float_tensor(feats)
-        self.costs = _as_float_tensor(costs)
-        self.sols = _as_float_tensor(sols)
-        self.objs = _as_float_tensor(objs)
+        self.feats = _as_float_tensor(feats, dtype)
+        self.costs = _as_float_tensor(self.costs, dtype)
+        self.sols = _as_float_tensor(sols, dtype)
+        self.objs = _as_float_tensor(objs, dtype)
 
     def _get_sols(self) -> tuple[np.ndarray, np.ndarray]:
         """
@@ -182,7 +195,9 @@ class optDataset(Dataset):
         Returns:
             tuple: optimal solution (np.ndarray) and objective value (float)
         """
-        self.model._setFullObj(self.model._fullCost(cost))
+        # Host objectives use the stored coefficient values and preserve the
+        # known fixed costs of a compiled DSL problem in solver precision.
+        self.model._setFullObj(self.model._fullCost(costToNumpy(cost, dtype=None)))
         sol, obj = self.model.solve()
         return sol, obj
 
@@ -245,6 +260,8 @@ class optDatasetKNN(optDataset):
         costs: np.ndarray | torch.Tensor,
         k: int = 10,
         weight: float = 0.5,
+        *,
+        dtype: torch.dtype = torch.float32,
     ) -> None:
         """
         Build the dataset and precompute mean kNN optimal labels.
@@ -255,6 +272,8 @@ class optDatasetKNN(optDataset):
             costs: costs of objective function
             k: number of nearest neighbours selected
             weight: self-weight in the kNN convex combination (1.0 = no smoothing)
+            dtype: precision of dataset features, coefficients and labels
+                (torch.float32 by default, or torch.float64)
         """
         feats, costs = _validate_inputs(model, feats, costs)
         self.model = model
@@ -269,13 +288,13 @@ class optDatasetKNN(optDataset):
         self.weight = weight
         # data
         self.feats = feats
-        self.costs = costs
+        self.costs = _as_label_costs(costs, dtype)
         # find optimal solutions
         sols, objs = self._get_sols()
-        self.feats = _as_float_tensor(self.feats)
-        self.costs = _as_float_tensor(self.costs)
-        self.sols = _as_float_tensor(sols)
-        self.objs = _as_float_tensor(objs)
+        self.feats = _as_float_tensor(self.feats, dtype)
+        self.costs = _as_float_tensor(self.costs, dtype)
+        self.sols = _as_float_tensor(sols, dtype)
+        self.objs = _as_float_tensor(objs, dtype)
 
     def _get_sols(self) -> tuple[np.ndarray, np.ndarray]:
         """
@@ -362,6 +381,8 @@ class optDatasetConstrs(optDataset):
         feats: np.ndarray | torch.Tensor,
         costs: np.ndarray | torch.Tensor,
         skip_infeas: bool = False,
+        *,
+        dtype: torch.dtype = torch.float32,
     ) -> None:
         """
         Build the dataset and extract binding-constraint normals at each optimum.
@@ -371,21 +392,23 @@ class optDatasetConstrs(optDataset):
             feats: data features
             costs: costs of objective function
             skip_infeas: if True, drop infeasible instances instead of raising
+            dtype: precision of dataset features, coefficients and labels
+                (torch.float32 by default, or torch.float64)
         """
         feats, costs = _validate_inputs(model, feats, costs)
         self.model = model
         self.skip_infeas = skip_infeas
         # data
         self.feats = feats
-        self.costs = costs
+        self.costs = _as_label_costs(costs, dtype)
         # find optimal solutions and binding constraints
         sols, objs, ctrs, valid = self._get_sols()
         # pre-convert to tensors (on CPU) to avoid repeated numpy→tensor copies
-        self.feats = _as_float_tensor(self.feats[valid])
-        self.costs = _as_float_tensor(self.costs[valid])
-        self.sols = _as_float_tensor(sols)
-        self.objs = _as_float_tensor(objs)
-        self.ctrs = [_as_float_tensor(c) for c in ctrs]
+        self.feats = _as_float_tensor(self.feats[valid], dtype)
+        self.costs = _as_float_tensor(self.costs[valid], dtype)
+        self.sols = _as_float_tensor(sols, dtype)
+        self.objs = _as_float_tensor(objs, dtype)
+        self.ctrs = [_as_float_tensor(c, dtype) for c in ctrs]
 
     def _get_sols(  # type: ignore[override]
         self,

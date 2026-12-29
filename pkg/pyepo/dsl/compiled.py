@@ -53,7 +53,7 @@ class compiledBase(optModel):
     def setObj(self, c):
         """Set the objective from a predicted cost of length ``num_cost``, scattered onto the known fixed costs."""
         prob = self.problem
-        coef = costToNumpy(c)
+        coef = costToNumpy(c, dtype=None)
         validate_objective_shape(coef, (prob.num_cost, prob.num_vars))
         # scatter onto fixed costs; an unambiguous full-length vector passes through
         if coef.shape[-1] == prob.num_cost:
@@ -64,7 +64,7 @@ class compiledBase(optModel):
 
     def _setFullObj(self, c):
         """Set the objective from full-space coefficients (length ``num_vars``), bypassing the predicted-cost scatter."""
-        coef = costToNumpy(c)
+        coef = costToNumpy(c, dtype=None)
         validate_objective_shape(coef, self.problem.num_vars, full=True)
         self._write_obj(coef)
 

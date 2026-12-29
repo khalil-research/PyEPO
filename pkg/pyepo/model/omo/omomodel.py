@@ -114,7 +114,7 @@ class optOmoModel(optModel):
             c: cost of objective function
         """
         validate_objective_shape(c, self.num_cost)
-        c = costToNumpy(c)
+        c = costToNumpy(c, dtype=None)
         for i in range(self.num_cost):
             self._model.cost[i] = float(c[i])
 
@@ -128,7 +128,7 @@ class optOmoModel(optModel):
         _solve_model(self._solverfac, self._model)
         sol = np.fromiter(
             (pe.value(self.x[k]) for k in self.x),
-            dtype=np.float32,
+            dtype=np.float64,
         )
         return sol, float(pe.value(self._model.obj))
 
@@ -167,7 +167,7 @@ class optOmoModel(optModel):
             optModel: new model with the added constraint
         """
         rhs = validate_constraint(coefs, rhs, self.num_cost)
-        coefs = costToNumpy(coefs).copy()
+        coefs = costToNumpy(coefs, dtype=None).copy()
         # copy
         new_model = self.copy()
         # add constraint

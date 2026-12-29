@@ -90,7 +90,10 @@ def _solve_batch(
     """
     # get device and dtype
     device = cp.device if isinstance(cp, torch.Tensor) else torch.device("cpu")
-    dtype = cp.dtype if isinstance(cp, torch.Tensor) else torch.float32
+    if isinstance(cp, torch.Tensor):
+        dtype = cp.dtype
+    else:
+        dtype = torch.float64 if cp.dtype == np.float64 else torch.float32
     # MPAX batch solving
     if isinstance(optmodel, optMpaxModel):
         from pyepo.model.mpax._status import check_result
@@ -126,7 +129,7 @@ def _solve_batch(
         sol, obj = sol.to(dtype), obj.to(dtype)
     # host solving on numpy costs
     else:
-        sol_np, obj_np = _solve_batch_np(costToNumpy(cp), optmodel, processes, pool)
+        sol_np, obj_np = _solve_batch_np(costToNumpy(cp, dtype=None), optmodel, processes, pool)
         sol = torch.as_tensor(sol_np).to(device=device, dtype=dtype)
         obj = torch.as_tensor(obj_np).to(device=device, dtype=dtype)
     return sol, obj
@@ -229,7 +232,7 @@ def _solve_with_obj_in_worker(cost: np.ndarray) -> tuple[np.ndarray, float]:
         raise RuntimeError("_init_worker_model must run before solving in a worker")
     _worker_model._setFullObj(cost)
     sol, obj = _worker_model.solve()
-    return np.asarray(sol, dtype=np.float32), obj
+    return np.asarray(sol), obj
 
 
 def _check_sol(c: torch.Tensor, w: torch.Tensor, z: torch.Tensor) -> None:

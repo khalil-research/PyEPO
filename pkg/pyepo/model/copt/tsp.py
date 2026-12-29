@@ -39,7 +39,7 @@ class tspABModel(tspABBase, optCoptModel):
             c: cost vector
         """
         validate_objective_shape(c, self.num_cost)
-        c = costToNumpy(c)
+        c = costToNumpy(c, dtype=None)
         # each undirected edge maps to 2 directed Vars; both get coefficient c[k]
         self._model.setInfo("Obj", self._cost_vars, np.repeat(c, 2).tolist())
 
@@ -242,7 +242,7 @@ class tspDFJModel(tspABModel):
             c: cost vector
         """
         validate_objective_shape(c, self.num_cost)
-        c = costToNumpy(c)
+        c = costToNumpy(c, dtype=None)
         self._model.setInfo("Obj", self._cost_vars, c.tolist())
 
     def solve(self) -> tuple[np.ndarray, float]:

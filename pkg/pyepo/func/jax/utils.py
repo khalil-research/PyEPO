@@ -99,14 +99,17 @@ def _solve_batch_callback(cost, optmodel, processes=1, pool=None):
     A function to solve via jax.pure_callback over the shared numpy solver
     """
     b, n = cost.shape
+    # Match the frontend precision (float64 when JAX x64 is enabled), without
+    # changing the default float32 callback path.
+    dtype = jnp.result_type(cost.dtype, jnp.float32)
 
     def _np_solve(c_np):
         # solve on host
-        return _solve_batch_np(np.asarray(c_np, dtype=np.float32), optmodel, processes, pool)
+        return _solve_batch_np(np.asarray(c_np, dtype=dtype), optmodel, processes, pool)
 
     out = (
-        jax.ShapeDtypeStruct((b, n), jnp.float32),
-        jax.ShapeDtypeStruct((b,), jnp.float32),
+        jax.ShapeDtypeStruct((b, n), dtype),
+        jax.ShapeDtypeStruct((b,), dtype),
     )
     return jax.pure_callback(_np_solve, out, cost)
 

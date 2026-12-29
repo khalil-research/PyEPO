@@ -57,9 +57,8 @@ def costToNumpy(
 
     Args:
         c: cost vector
-        dtype: target dtype when ``c`` is not already a tensor; torch
-            tensors are converted via ``.detach().cpu().numpy()`` and keep their
-            existing dtype.
+        dtype: target dtype for non-tensors (None preserves or infers dtype).
+            Torch tensors retain their own dtype.
 
     Returns:
         np.ndarray: numpy cost vector

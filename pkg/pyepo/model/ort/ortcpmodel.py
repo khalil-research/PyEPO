@@ -5,6 +5,7 @@ Abstract optimization model based on Google OR-Tools CP-SAT
 
 from __future__ import annotations
 
+import math
 from copy import copy
 from typing import TYPE_CHECKING
 
@@ -32,10 +33,10 @@ class optOrtCpModel(optModel):
     Abstract base class for OR-Tools CP-SAT (constraint programming) models.
 
     Subclasses implement ``_getModel`` to build a ``cp_model.CpModel`` and
-    return ``(model, variables)``. CP-SAT is an **integer-only** solver, so
-    float cost vectors are scaled internally (multiplied by ``_OBJ_SCALE``
-    and cast to int) before being passed to the solver; the objective value
-    returned by ``solve`` is rescaled back to the original units.
+    return ``(model, variables)``. Variables and constraints must be integer.
+    Floating-point objectives are approximated internally; ``solve`` returns
+    the objective value under the original costs. Fractional added constraints
+    are rounded after scaling.
 
     As with the other non-Gurobi/non-COPT backends, ``modelSense`` is not
     auto-detected -- set ``self.modelSense = EPO.MAXIMIZE`` in ``_getModel``
@@ -46,14 +47,14 @@ class optOrtCpModel(optModel):
         _model (cp_model.CpModel): underlying OR-Tools CP-SAT model
     """
 
-    _OBJ_SCALE = 1_000_000
+    _CONSTR_SCALE = 1_000_000
 
     def __init__(self) -> None:
         if not _HAS_ORTOOLS:
             raise ImportError(
                 "OR-Tools is not installed. Please install ortools to use this feature."
             )
-        self._objective_coefs: list[int] | None = None
+        self._objective_coefs: list[float] | None = None
         super().__init__()
         # cache ordered Var list for batched weighted_sum / per-Var Value() loop
         self._vars_list = list(self.x.values())
@@ -69,17 +70,22 @@ class optOrtCpModel(optModel):
             c: cost of objective function
         """
         validate_objective_shape(c, self.num_cost)
-        # float64 so the scaling keeps full precision
-        c = np.asarray(costToNumpy(c), dtype=np.float64)
-        # scale float to int (round to match addConstr; truncation biases the objective)
-        scaled = np.round(c * self._OBJ_SCALE).astype(np.int64).tolist()
-        self._objective_coefs = scaled
-        self._set_scaled_objective(scaled)
+        # CP-SAT has a native floating objective; don't round costs to
+        # multiples of 1e-6 before solving.
+        coefs = np.asarray(costToNumpy(c, dtype=None), dtype=np.float64).tolist()
+        self._set_objective(coefs)
+        self._objective_coefs = coefs
 
-    def _set_scaled_objective(self, coefs: list[int]) -> None:
-        """Set an already-scaled integer objective on the current CP-SAT model."""
-        # C-level weighted sum avoids Python expression building per var
-        obj_expr = cp_model.LinearExpr.weighted_sum(self._vars_list, coefs)
+    def _set_objective(self, coefs: list[float]) -> None:
+        """Set a floating-point objective on the current CP-SAT model."""
+        # A positive scaling leaves the optimum unchanged. Normalize only
+        # small objectives: CP-SAT's native conversion uses absolute precision
+        # and drop tolerances, which otherwise erase e.g. 1e-7 costs.
+        magnitude = max(map(abs, coefs), default=0.0)
+        if 0 < magnitude < 1:
+            coefs = [c / magnitude for c in coefs]
+        # WeightedSum (also available in OR-Tools 9.6) accepts float coefficients.
+        obj_expr = cp_model.LinearExpr.WeightedSum(self._vars_list, coefs)
         if self.modelSense == EPO.MAXIMIZE:
             self._model.Maximize(obj_expr)
         else:
@@ -93,6 +99,10 @@ class optOrtCpModel(optModel):
             tuple: optimal solution (list) and objective value (float)
         """
         solver = cp_model.CpSolver()
+        # Don't report optimality just because the incumbent is within the
+        # default absolute gap (1e-4) of the bound. Floating-point scaling
+        # still limits the precision of the internal integer objective.
+        solver.parameters.absolute_gap_limit = 0.0
         status = solver.Solve(self._model)
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             raise RuntimeError(
@@ -100,10 +110,17 @@ class optOrtCpModel(optModel):
             )
         sol = np.fromiter(
             (solver.Value(v) for v in self._vars_list),
-            dtype=np.float32,
+            dtype=np.float64,
             count=self.num_cost,
         )
-        obj = solver.ObjectiveValue() / self._OBJ_SCALE
+        # Use the actual decision and unscaled costs, not an internally
+        # approximated objective. A subclass may have its own initial
+        # objective before setObj() is called.
+        obj = (
+            float(solver.ObjectiveValue())
+            if self._objective_coefs is None
+            else float(np.dot(self._objective_coefs, sol))
+        )
         return sol, obj
 
     def copy(self) -> Self:
@@ -122,7 +139,7 @@ class optOrtCpModel(optModel):
         new_model._model, new_model.x = new_model._getModel()
         new_model._vars_list = list(new_model.x.values())
         if new_model._objective_coefs is not None:
-            new_model._set_scaled_objective(new_model._objective_coefs)
+            new_model._set_objective(new_model._objective_coefs)
         # replay extra constraints
         for coefs, rhs in new_model._extra_constrs:
             new_model._add_scaled_constraint(coefs, rhs)
@@ -152,11 +169,18 @@ class optOrtCpModel(optModel):
             optModel: new model with the added constraint
         """
         rhs = validate_constraint(coefs, rhs, self.num_cost)
-        coefs_np = costToNumpy(coefs).copy()
-        # scale to int
-        scale = self._OBJ_SCALE
-        scaled_coefs = [round(float(c) * scale) for c in coefs_np]
-        scaled_rhs = round(float(rhs) * scale)
+        coefs_np = costToNumpy(coefs, dtype=None).copy()
+        if np.issubdtype(coefs_np.dtype, np.integer) or np.equal(coefs_np, np.rint(coefs_np)).all():
+            # The variables and the left-hand side are integer. Flooring rhs
+            # is exact and avoids unnecessary scaling/overflow (in particular
+            # for rounded objective coefficients in unambiguous regret).
+            scaled_coefs = [int(c) for c in coefs_np]
+            scaled_rhs = math.floor(rhs)
+        else:
+            # CP-SAT requires integer constraint coefficients.
+            scale = self._CONSTR_SCALE
+            scaled_coefs = [round(float(c) * scale) for c in coefs_np]
+            scaled_rhs = round(float(rhs) * scale)
         # copy
         new_model = self.copy()
         # store and add constraint

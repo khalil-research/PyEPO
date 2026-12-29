@@ -12,7 +12,7 @@ import numpy as np
 import torch
 
 from pyepo.func.runtime import create_solver_pool, normalize_processes
-from pyepo.func.utils import _close_pool, _solve_batch
+from pyepo.func.utils import _close_pool, _solve_batch, _solve_batch_np
 from pyepo.metric._common import (
     normalize_regret,
     regret_from_objective,
@@ -20,6 +20,7 @@ from pyepo.metric._common import (
     validate_cost_vectors,
     validate_prediction_batch,
 )
+from pyepo.model.mpax import optMpaxModel
 from pyepo.utils import costToNumpy, objective_offset, require_linear_objective
 
 if TYPE_CHECKING:
@@ -96,22 +97,37 @@ def regret(
                         cp = torch_model(x)
                 else:
                     # JAX callable: f(x_numpy) -> array-like
-                    cp = torch.as_tensor(np.array(predmodel(x.numpy()), dtype=np.float32))
+                    cp = torch.as_tensor(np.array(predmodel(x.numpy())))
                 validate_prediction_batch(cp, c, optmodel.num_cost)
                 if not pool_initialized:
                     # defer worker startup until the first prediction batch is valid
                     pool = create_solver_pool(optmodel, processes)
                     pool_initialized = True
-                # full cost so the MPAX backend can batch-set the objective in one call
-                sols, _ = _solve_batch(
-                    optmodel._fullCost(cp), optmodel, processes=processes, pool=pool
-                )
-                # vectorized regret accumulation (one host sync per batch)
-                sols_np = costToNumpy(sols)
-                c_np = costToNumpy(optmodel._fullCost(c))
+                if isinstance(optmodel, optMpaxModel):
+                    # Keep the native device/precision path for MPAX.
+                    sols, _ = _solve_batch(
+                        optmodel._fullCost(cp), optmodel, processes=processes, pool=pool
+                    )
+                    sols_np = costToNumpy(sols)
+                    c_np = costToNumpy(optmodel._fullCost(c))
+                else:
+                    # Metrics need not round-trip host solver decisions through
+                    # the predictor's tensor dtype. Evaluate in double precision
+                    # and scatter fixed DSL costs on the host, as in calRegret.
+                    full_pred = optmodel._fullCost(
+                        np.asarray(costToNumpy(cp, dtype=None), dtype=np.float64)
+                    )
+                    sols_np, _ = _solve_batch_np(full_pred, optmodel, processes, pool)
+                    c_np = optmodel._fullCost(
+                        np.asarray(costToNumpy(c, dtype=None), dtype=np.float64)
+                    )
                 z_np = costToNumpy(z).reshape(-1)
                 # bare objective constants live outside the dot product
                 obj = np.einsum("bi,bi->b", sols_np, c_np) + objective_offset(optmodel)
+                # Compare in the supplied label precision: optDataset uses
+                # float32 unless dtype=torch.float64 is selected.
+                if np.issubdtype(z_np.dtype, np.floating):
+                    obj = obj.astype(z_np.dtype, copy=False)
                 losses.append(regret_from_objective(obj, z_np, optmodel.modelSense))
                 optsum += float(np.abs(z_np).sum())
     finally:

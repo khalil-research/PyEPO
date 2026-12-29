@@ -86,7 +86,7 @@ class optOrtModel(optModel):
             c: cost of objective function
         """
         validate_objective_shape(c, self.num_cost)
-        c = costToNumpy(c)
+        c = costToNumpy(c, dtype=None)
         obj = self._model.Objective()
         for v, coef in zip(self._vars_list, c.tolist()):
             obj.SetCoefficient(v, coef)
@@ -110,7 +110,7 @@ class optOrtModel(optModel):
             raise RuntimeError(f"OR-Tools found no solution (status {names.get(status, status)}).")
         sol = np.fromiter(
             (v.solution_value() for v in self._vars_list),
-            dtype=np.float32,
+            dtype=np.float64,
             count=self.num_cost,
         )
         obj = self._model.Objective().Value()
@@ -155,7 +155,7 @@ class optOrtModel(optModel):
             optModel: new model with the added constraint
         """
         rhs = validate_constraint(coefs, rhs, self.num_cost)
-        coefs_np = costToNumpy(coefs).copy()
+        coefs_np = costToNumpy(coefs, dtype=None).copy()
         # copy
         new_model = self.copy()
         # store and add constraint

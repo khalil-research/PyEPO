@@ -88,7 +88,7 @@ class optGrbModel(optModel):
             c: cost of objective function
         """
         validate_objective_shape(c, self.num_cost)
-        c = costToNumpy(c)
+        c = costToNumpy(c, dtype=None)
         if isinstance(self.x, gp.MVar):
             # direct Obj attr write skips MLinExpr allocation
             self.x.Obj = c  # type: ignore[attr-defined]
@@ -162,7 +162,7 @@ class optGrbModel(optModel):
             optModel: new model with the added constraint
         """
         rhs = validate_constraint(coefs, rhs, self.num_cost)
-        coefs_np: np.ndarray = costToNumpy(coefs).copy()
+        coefs_np: np.ndarray = costToNumpy(coefs, dtype=None).copy()
         # copy
         new_model = self.copy()
         # add constraint

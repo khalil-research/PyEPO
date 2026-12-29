@@ -105,7 +105,7 @@ class optCoptModel(optModel):
             c: cost of objective function
         """
         validate_objective_shape(c, self.num_cost)
-        c = costToNumpy(c)
+        c = costToNumpy(c, dtype=None)
         if _is_mvar(self.x):
             # direct Obj attr write skips MLinExpr allocation
             self.x.Obj = c
@@ -174,7 +174,7 @@ class optCoptModel(optModel):
             optModel: new model with the added constraint
         """
         rhs = validate_constraint(coefs, rhs, self.num_cost)
-        coefs = costToNumpy(coefs).copy()
+        coefs = costToNumpy(coefs, dtype=None).copy()
         new_model = self.copy()
         if _is_mvar(new_model.x):
             new_model._model.addConstr(coefs @ new_model.x <= rhs)
