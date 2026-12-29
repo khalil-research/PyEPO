@@ -294,7 +294,7 @@ class sumGammaDistribution:
     ) -> np.ndarray | torch.Tensor:
         # numpy path
         if device is None:
-            samples = 0
+            samples = np.zeros(size, dtype=np.float64)
             for i in range(1, self.n_iterations + 1):
                 samples += self.rnd.gamma(1 / self.κ, self.κ / i, size)
             samples -= np.log(self.n_iterations)
