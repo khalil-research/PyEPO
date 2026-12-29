@@ -2,8 +2,8 @@ PyTorch Frontend
 ++++++++++++++++
 
 ``pyepo.func`` provides the PyTorch training methods. Each method is an
-autograd module that wraps an ``optModel``. The forward pass solves the
-optimization problem. The backward pass applies the method's gradient rule.
+autograd module that wraps an ``optModel``. Depending on the method, the forward pass solves the
+optimization problem or computes a loss from precomputed labels and a solution pool. The backward pass applies the method's gradient rule.
 Training uses standard PyTorch optimizers.
 
 Method selection and per-method training loops are in
@@ -33,8 +33,10 @@ loss:
    x, c = pyepo.data.shortestpath.genData(
        num_data=1000, num_features=5, grid=grid, deg=4, noise_width=0.5, seed=135,
    )
-   dataset = optDataset(optmodel, x, c)
+   dataset = optDataset(optmodel, x[:800], c[:800])
+   test = optDataset(optmodel, x[800:], c[800:])
    dataloader = DataLoader(dataset, batch_size=32, shuffle=True)
+   testloader = DataLoader(test, batch_size=32)
 
    # linear predictor and SPO+ loss
    predmodel = nn.Linear(5, optmodel.num_cost)

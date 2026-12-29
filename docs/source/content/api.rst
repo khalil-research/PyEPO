@@ -1,5 +1,5 @@
-API Reference
-+++++++++++++
+API overview
+============
 
 The API reference is generated from the package source during the documentation build.
 
@@ -13,6 +13,8 @@ Useful entry points:
 * :mod:`pyepo.metric` for decision-quality metrics.
 * :mod:`pyepo.twostage` for two-stage baselines with scikit-learn estimators.
 
-Use the module index for the generated API pages:
+Browse :doc:`all modules </autoapi/index>` for the complete source-generated
+reference. The indices also link directly to classes and functions:
 
 * :ref:`modindex`
+* :ref:`genindex`

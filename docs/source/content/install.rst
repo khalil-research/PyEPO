@@ -1,56 +1,93 @@
 Installation
-++++++++++++
+============
 
+PyEPO requires Python 3.9 or later. We recommend an isolated environment.
+Solver and frontend availability depends on the Python version and platform.
 
-Pip Install
-===========
+From PyPI
+---------
 
-``PyEPO`` requires Python 3.9 or later. Install from `PyPI <https://pypi.org/project/pyepo>`_ with:
+For repeated mixed-integer solves, we recommend Gurobi or COPT:
 
 .. code-block:: console
 
-   pip install pyepo
+   pip install "pyepo[gurobi]"
 
+or
 
+.. code-block:: console
 
-Conda Install
-=============
+   pip install "pyepo[copt]"
 
-Install from `Anaconda Cloud <https://anaconda.org/pyepo/pyepo>`_ with:
+Both offer free academic licenses and size-limited licenses suitable for small
+examples. If you prefer a license-free solver, use OR-Tools:
+
+.. code-block:: console
+
+   pip install "pyepo[ortools]"
+
+A bare ``pip install pyepo`` installs the core package and PyTorch, but not a
+solver. The default backend is Gurobi; specify another backend when compiling
+the model if necessary.
+
+Optional dependencies
+---------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 74
+
+   * - Extra
+     - Installs
+   * - ``gurobi``
+     - Gurobi Python interface
+   * - ``copt``
+     - COPT Python interface
+   * - ``ortools``
+     - Google OR-Tools
+   * - ``pyomo``
+     - Pyomo modeling interface; install the chosen solver separately
+   * - ``mpax``
+     - MPAX and JAX, for continuous GPU/batched solving
+   * - ``cave``
+     - Clarabel for CaVE; also install ``gurobi`` for label extraction
+   * - ``jaxdev``
+     - Flax and Optax, for the JAX training examples
+   * - ``all``
+     - Solver extras and Clarabel (not Flax, Optax, Auto-sklearn or development dependencies)
+
+To use JAX with a non-MPAX solver:
+
+.. code-block:: console
+
+   pip install "jax[cpu]" "pyepo[jaxdev]"
+
+For GPU JAX installations, follow the
+`JAX installation guide <https://docs.jax.dev/en/latest/installation.html>`_.
+
+From Anaconda Cloud
+-------------------
 
 .. code-block:: console
 
    conda install -c pyepo pyepo
 
+Install a supported solver separately.
 
-Install from Source
-===================
-
-Clone ``PyEPO`` from GitHub:
+From source
+-----------
 
 .. code-block:: console
 
    git clone -b main --depth 1 https://github.com/khalil-research/PyEPO.git
+   pip install ./PyEPO/pkg
 
-Install the package from the local checkout:
+Verify the installation
+-----------------------
 
 .. code-block:: console
 
-   pip install ./PyEPO/pkg
+   python -c "import pyepo; print(pyepo.__version__)"
 
-
-
-Solvers
-=======
-
-``PyEPO`` compiles optimization models to a solver backend, so at least one solver must be installed. Each backend has a pip extra that installs its package alongside ``PyEPO``:
-
-* `Gurobi <https://www.gurobi.com/>`_, the default backend. It is commercial, with a free academic license (``pip install pyepo[gurobi]``).
-* `COPT <https://www.shanshu.ai/copt>`_, commercial with a free academic license (``pip install pyepo[copt]``).
-* `Pyomo <http://www.pyomo.org/>`_, which can use open solvers such as GLPK, CBC, or HiGHS without a commercial license (``pip install pyepo[pyomo]`` plus the solver binary).
-* `Google OR-Tools <https://developers.google.com/optimization>`_, open (``pip install pyepo[ortools]``).
-* `MPAX <https://github.com/MIT-Lu-Lab/MPAX>`_, open and JAX-based, for GPU and batch solving (``pip install pyepo[mpax]``).
-
-The ``CaVE`` loss also needs Clarabel (``pip install pyepo[cave]``). To install every optional dependency at once, use ``pip install pyepo[all]``.
-
-.. note:: A bare ``pip install pyepo`` does not install a solver backend. The default Gurobi backend needs ``pip install pyepo[gurobi]`` and a Gurobi license. For a license-free setup, use the Pyomo or OR-Tools backend.
+Then follow the :doc:`quickstart <getting_started/workflow>` to verify that your
+solver works. See :doc:`solver_backends` for solver limitations.

@@ -47,9 +47,9 @@ def unambRegret(
     ``unambRegret`` reports the **worst case over all optima**:
     :math:`l_{\\mathrm{URegret}}(\\hat{\\mathbf{c}}, \\mathbf{c}) =
     \\max_{\\mathbf{w} \\in W^*(\\hat{\\mathbf{c}})} \\mathbf{c}^\\top
-    \\mathbf{w} - z^*(\\mathbf{c})`. More theoretically rigorous than
-    ``regret``, but in practice the two are nearly identical and
-    ``unambRegret`` is rarely required.
+    \\mathbf{w} - z^*(\\mathbf{c})`. This expression is for minimization;
+    for maximization, subtract the minimum true objective over the tie set
+    from the true optimum. Predicted costs are rounded using the tolerance.
     The result is normalized by :math:`\\sum_i |z^*(\\mathbf{c}_i)|`; instances with near-zero true optima inflate the ratio.
 
     Args:

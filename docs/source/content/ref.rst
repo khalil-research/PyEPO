@@ -30,6 +30,18 @@ If you use the ``CaVE`` loss, please also cite:
    }
 
 
+Reproducing the paper
+=====================
+
+The `MPC branch <https://github.com/khalil-research/PyEPO/tree/MPC>`_
+contains the code and instructions for reproducing the PyEPO paper.
+The `paper-results branch <https://github.com/khalil-research/PyEPO/tree/paper-results>`_
+contains the experimental results and plotting code used for the paper.
+
+Both branches use earlier versions of PyEPO. The library has since undergone
+substantial updates and performance improvements, so rerunning the experiments
+with the current version may yield different numerical results and runtimes.
+
 References
 ==========
 

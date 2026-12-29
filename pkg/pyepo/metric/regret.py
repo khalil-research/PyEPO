@@ -47,10 +47,11 @@ def regret(
     :math:`\\hat{\\mathbf{c}}`, then measures the excess true objective
     incurred by that decision:
     :math:`l_i = \\mathbf{c}_i^\\top \\mathbf{w}^*(\\hat{\\mathbf{c}}_i) -
-    z^*(\\mathbf{c}_i)`. With the default ``reduction="normalized"`` the
+    z^*(\\mathbf{c}_i)` for minimization; reverse the sign for maximization.
+    With the default ``reduction="normalized"`` the
     result is :math:`\\sum_i l_i / \\sum_i |z^*(\\mathbf{c}_i)|`,
-    dimensionless and comparable across problem scales; instances with
-    near-zero true optima inflate the ratio. PyTorch predictors are
+    with a small additive constant in the denominator for numerical stability.
+    A small aggregate absolute optimum can inflate the ratio. PyTorch predictors are
     evaluated under ``eval()``; the original mode is restored afterwards.
 
     ``predmodel`` may also be a plain callable ``f(x: np.ndarray) ->

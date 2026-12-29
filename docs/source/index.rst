@@ -1,89 +1,102 @@
-.. image:: ./images/logo1.png
-   :width: 1000
+PyEPO
+=====
 
-PyEPO Documentation
-===================
-``PyEPO`` is a PyTorch- and JAX-based library for end-to-end predict-then-optimize training.
+**Decision-focused learning with PyTorch and JAX**
 
-New to PyEPO? Start with :doc:`content/intro`, install ``PyEPO`` and a solver backend, then follow :doc:`content/getting_started/workflow`.
+PyEPO trains predictors for optimization problems with unknown linear objective
+coefficients and a fixed feasible region. Instead of learning only to predict
+costs accurately, you can train a model directly on the quality of the decisions
+it produces.
 
+.. raw:: html
 
-Quick Example
-+++++++++++++
+   <div class="framework" tabindex="0" role="group" aria-label="End-to-end learning framework">
+     <img class="diagram-light" src="_static/learning_framework_e2e_light.svg" alt="Data, prediction model, optimization problem and decision loss, connected by forward predictions and backward training signals." />
+     <img class="diagram-dark" src="_static/learning_framework_e2e_dark.svg" alt="Data, prediction model, optimization problem and decision loss, connected by forward predictions and backward training signals." />
+   </div>
 
-This example trains a knapsack predictor end to end with a DSL-defined optimization model and the SPO+ loss. It uses Gurobi. If you do not have a Gurobi license, install another backend and change ``backend=``:
+Start here
+----------
 
-.. code-block:: python
+.. container:: home-links
 
-   import pyepo
-   from pyepo import EPO, dsl
-   import torch
-   from torch import nn
-   from torch.utils.data import DataLoader
+   .. container:: home-link
 
-   # generate knapsack data
-   num_item = 10
-   weights, feat, costs = pyepo.data.knapsack.genData(
-       1000, 5, num_item, 3, deg=4, noise_width=0.5, seed=135,
-   )
-   capacity = (weights.sum(axis=1) * 0.5).astype(int)
+      :doc:`Quickstart <content/getting_started/workflow>`
 
-   # define the problem with the DSL
-   x = dsl.Variable(num_item, vtype=EPO.BINARY)
-   c = dsl.Parameter(num_item)
-   optmodel = dsl.Problem(dsl.Maximize(c @ x), [weights @ x <= capacity]).compile(backend="gurobi")
+      Train a knapsack predictor with SPO+ and evaluate test regret.
 
-   # dataset
-   dataset = pyepo.data.dataset.optDataset(optmodel, feat, costs)
-   dataloader = DataLoader(dataset, batch_size=32, shuffle=True)
+   .. container:: home-link
 
-   # linear predictor and SPO+ loss
-   predmodel = nn.Linear(5, num_item)
-   spo = pyepo.func.SPOPlus(optmodel, processes=1)
-   optimizer = torch.optim.Adam(predmodel.parameters(), lr=1e-3)
+      :doc:`Installation <content/install>`
 
-   # end-to-end training
-   for epoch in range(10):
-       for xb, cb, wb, zb in dataloader:
-           loss = spo(predmodel(xb), cb, wb, zb)
-           optimizer.zero_grad()
-           loss.backward()
-           optimizer.step()
+      Install PyEPO and choose a solver for your problem.
 
-   # decision quality (on the training set here; split off a test set for real evaluation)
-   print("Training regret:", pyepo.metric.regret(predmodel, optmodel, dataloader))
+   .. container:: home-link
 
-Prefer JAX? ``pyepo.func.jax`` follows the PyTorch loss API for ``jax.grad``-based training. See :doc:`content/frontends/jax`.
+      :doc:`Training methods <content/getting_started/function>`
 
+      Compare losses, gradient estimators and their inputs.
+
+   .. container:: home-link
+
+      :doc:`Tutorial notebooks <content/notebooks>`
+
+      Run examples in Colab, from basic models to real-world problems.
+
+Install and run
+---------------
+
+We recommend Gurobi or COPT for repeated mixed-integer solves. Install PyEPO
+with Gurobi to follow the :doc:`quickstart <content/getting_started/workflow>`:
+
+.. code-block:: console
+
+   pip install "pyepo[gurobi]"
+
+Both offer free academic licenses. OR-Tools is an open-source alternative.
+See :doc:`content/solver_backends` for supported problem classes and
+backend-specific options.
+
+Where to go next
+----------------
+
+* New to decision-focused learning? Read :doc:`content/intro` for the formulation.
+* Already have a solver model? See :doc:`content/getting_started/model` for the DSL, built-in models and custom interfaces.
+* Using JAX? See :doc:`content/frontends/jax` for training and GPU batch solving with MPAX.
+* Looking for a class or function? Use :doc:`content/api` or the search box.
+
+PyEPO is open source under the MIT license.
+`Source on GitHub <https://github.com/khalil-research/PyEPO>`_ ·
+`Paper <https://link.springer.com/article/10.1007/s12532-024-00255-x>`_ ·
+`PyPI <https://pypi.org/project/pyepo/>`_
 
 .. toctree::
    :maxdepth: 2
-   :caption: Basics
+   :caption: Get started
+   :hidden:
 
    content/intro
    content/install
+   Quickstart <content/getting_started/workflow>
 
 .. toctree::
    :maxdepth: 2
-   :caption: Getting Started
+   :caption: User guide
+   :hidden:
 
-   content/getting_started/workflow
    content/getting_started/model
    content/getting_started/data
    content/getting_started/function
    content/getting_started/evaluation
-
-.. toctree::
-   :maxdepth: 2
-   :caption: Frontends and Backends
-
    content/frontends/pytorch
    content/frontends/jax
    content/solver_backends
 
 .. toctree::
    :maxdepth: 2
-   :caption: Advanced Topics
+   :caption: Advanced topics
+   :hidden:
 
    content/advanced/twostage
    content/advanced/pool
@@ -92,26 +105,16 @@ Prefer JAX? ``pyepo.func.jax`` follows the PyTorch loss API for ``jax.grad``-bas
 
 .. toctree::
    :maxdepth: 2
-   :caption: Notebooks
+   :caption: Resources
+   :hidden:
 
    content/notebooks
-
-.. toctree::
-   :maxdepth: 2
-   :caption: API Reference
-
-   content/api
-
-.. toctree::
-   :maxdepth: 2
-   :caption: Citation
-
    content/ref
 
+.. toctree::
+   :maxdepth: 2
+   :caption: API reference
+   :hidden:
 
-Indices and Tables
-------------------
-
-* :ref:`genindex`
-* :ref:`modindex`
-* :ref:`search`
+   content/api
+   All modules <autoapi/index>

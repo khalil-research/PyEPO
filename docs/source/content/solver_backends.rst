@@ -3,8 +3,15 @@ Solver Backends
 
 ``PyEPO`` separates the training frontend from the optimization backend. A
 backend supplies the ``optModel`` interface: update the objective with
-``setObj`` and solve with ``solve``. Training methods depend only on this
-interface, so the same training code can run on any backend.
+``setObj`` and solve with ``solve``. Most training methods use this interface, provided the backend supports
+the problem class and the operations required by the method. CaVE requires
+Gurobi for extracting binding-constraint normals and Clarabel for projection.
+Models with a quadratic objective are solve-only; training methods and
+regret metrics require a linear objective.
+
+For repeated mixed-integer solves, we recommend Gurobi or COPT; both offer
+free academic licenses. OR-Tools and Pyomo with an open solver are alternatives
+when a commercial license is unavailable.
 
 Supported Backends
 ==================
@@ -24,7 +31,7 @@ Supported Backends
    * - ``copt``
      - commercial, free academic license
      - LP, MIP, QP, quadratic constraints
-     - callback support matches Gurobi
+     - lazy-constraint callbacks (TSP DFJ, VRP RCI)
    * - ``pyomo``
      - open (the modeling layer)
      - whatever the chosen solver supports
@@ -42,7 +49,7 @@ Selecting a Backend
 ===================
 
 The DSL ``compile`` and the built-in model factories take a ``backend``
-keyword, so the same problem definition runs on any installed backend:
+keyword, so a supported problem definition can be compiled to different installed backends:
 
 .. code-block:: python
 
@@ -72,7 +79,7 @@ MPAX: GPU Batch Solving
 
 MPAX solves an entire mini-batch in one GPU dispatch, so ``optDataset``
 construction and each training step avoid the per-instance solver loop. With
-the JAX frontend, the solve is traceable and the whole training step compiles
+the JAX frontend, the solve is traceable and a compatible training step compiles
 under ``jax.jit`` (see :doc:`frontends/jax`). The PyTorch frontend uses the
 same batched solve through a DLPack bridge. PDHG is a continuous first-order
 method, so integer and binary variables are relaxed to their bounds. Solutions

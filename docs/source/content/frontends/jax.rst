@@ -18,7 +18,8 @@ See :doc:`../getting_started/function` for the loss families and method inputs.
 Installation
 ============
 
-* ``pip install pyepo[mpax]``: the JAX loss frontend and the MPAX fast path.
+* ``pip install "jax[cpu]"``: JAX for a CPU solver backend. Install your selected backend separately.
+* ``pip install "pyepo[mpax]"``: JAX and the MPAX fast path for continuous problems.
 * ``pip install pyepo[jaxdev]``: the Flax and optax dependencies for the
   examples below.
 
@@ -34,7 +35,7 @@ The frontend works with PyEPO solver backends:
   ``jax.pure_callback``, which wraps the existing CPU solver. This path requires
   JAX plus the selected backend's solver package.
 
-The training step can be wrapped in ``@jax.jit`` on either path. MPAX is where
+A compatible training step can be wrapped in ``@jax.jit`` on either path. MPAX is where
 ``jit`` also accelerates the solve itself.
 
 
@@ -63,8 +64,9 @@ loss, using a Flax linear layer and an Optax optimizer:
    x, c = pyepo.data.shortestpath.genData(
        num_data=1000, num_features=5, grid=grid, deg=4, noise_width=0.5, seed=135,
    )
-   ds = optDataset(optmodel, x, c)
-   xj = jnp.asarray(x, jnp.float32)
+   ds = optDataset(optmodel, x[:800], c[:800])
+   test = optDataset(optmodel, x[800:], c[800:])
+   xj = jnp.asarray(x[:800], jnp.float32)
    cj, wj, zj = (jnp.asarray(a, jnp.float32) for a in (ds.costs, ds.sols, ds.objs))
 
    # linear predictor and SPO+ loss
@@ -86,7 +88,8 @@ Jitted Training on MPAX
 
 With the MPAX backend, the whole training step (prediction, batch solve, and
 optimizer update) compiles into one ``jax.jit`` function. Continuing the setup
-above, switch to an MPAX model:
+above, switch to the continuous shortest-path MPAX model. Rebuild labels
+with the same backend if its feasible region or optimal-solution convention differs:
 
 .. code-block:: python
 
@@ -149,9 +152,9 @@ Evaluate on a held-out test set in real experiments:
 
    from torch.utils.data import DataLoader
 
-   dataloader = DataLoader(ds, batch_size=32)
+   testloader = DataLoader(test, batch_size=32)
    pred_fn = lambda feats: predmodel.apply(params, jnp.asarray(feats))
-   total_regret = pyepo.metric.regret(pred_fn, optmodel, dataloader)
+   total_regret = pyepo.metric.regret(pred_fn, optmodel, testloader)
 
 
 Notes

@@ -6,7 +6,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 sys.path.insert(0, os.path.abspath("../../pkg"))
 
-project = "PyEPO: A PyTorch/JAX-based End-to-End Predict-then-Optimize Tool"
+project = "PyEPO"
 copyright = "2021, Bo Tang"
 author = "Bo Tang"
 
@@ -15,6 +15,7 @@ try:
 except PackageNotFoundError:
     release = "0.0.0+unknown"
 version = ".".join(release.split(".")[:2])
+html_title = f"PyEPO {release}"
 
 # optional solver backends; mock so autoapi doesn't choke when they're absent
 autodoc_mock_imports = [
@@ -76,16 +77,29 @@ html_theme_options = {
     # palette derived from the PyEPO logo:
     #   carrot-orange as the primary brand color (links, headings accents)
     #   leaf-green appears on `.. tip::` admonitions and on autoapi signature names
-    "dark_css_variables": {
-        "color-brand-primary": "#F4B452",
-        "color-brand-content": "#F4B452",
-        "color-admonition-title--tip": "#7CD688",
-        "color-admonition-title-background--tip": "rgba(124, 214, 136, 0.12)",
-        "color-api-name": "#7CD688",
+    "light_css_variables": {
+        "color-brand-primary": "#955313",
+        "color-brand-content": "#955313",
+        "color-admonition-title--tip": "#247B39",
+        "color-admonition-title-background--tip": "#EAF8E9",
+        "color-api-name": "#247B39",
     },
-    "sidebar_hide_name": False,
+    "dark_css_variables": {
+        "color-brand-primary": "#FFB84F",
+        "color-brand-content": "#FFB84F",
+        "color-admonition-title--tip": "#B4E9A9",
+        "color-admonition-title-background--tip": "rgba(180, 233, 169, 0.12)",
+        "color-api-name": "#B4E9A9",
+    },
+    "sidebar_hide_name": True,
     "navigation_with_keys": True,
 }
 
-html_static_path = ["_static"]
+html_logo = "_static/pyepo-logo.png"
+# Share the source diagrams with the GitHub README.
+html_static_path = [
+    "_static",
+    "../../images/learning_framework_e2e_light.svg",
+    "../../images/learning_framework_e2e_dark.svg",
+]
 html_css_files = ["custom.css"]
