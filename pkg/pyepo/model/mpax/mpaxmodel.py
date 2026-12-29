@@ -307,10 +307,10 @@ class optMpaxModel(optModel):
         coefs_np = costToNumpy(coefs).copy()
         # flip sign: PyEPO convention is `coefs · x <= rhs`, MPAX stores `G x >= h`
         coefs = -jnp.array(coefs_np, dtype=jnp.float32).reshape(1, -1)
-        rhs = -rhs
-        # copy
+        # copy and record the constraint in the public <= convention
         new_model = self.copy()
-        new_model._append_inequality(coefs, rhs)
+        new_model._append_inequality(coefs, -rhs)
+        new_model._extra_constrs.append((coefs_np, rhs))
         return new_model
 
     def _append_inequality(self, row, rhs) -> None:

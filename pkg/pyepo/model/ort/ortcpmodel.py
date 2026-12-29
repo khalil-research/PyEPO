@@ -125,9 +125,20 @@ class optOrtCpModel(optModel):
             new_model._set_scaled_objective(new_model._objective_coefs)
         # replay extra constraints
         for coefs, rhs in new_model._extra_constrs:
-            lhs = cp_model.LinearExpr.weighted_sum(new_model._vars_list, [int(c) for c in coefs])
-            new_model._model.Add(lhs <= int(rhs))
+            new_model._add_scaled_constraint(coefs, rhs)
         return new_model
+
+    def _add_scaled_constraint(self, coefs: list[int], rhs: int) -> None:
+        lhs = cp_model.LinearExpr.WeightedSum(self._vars_list, coefs)
+        self._model.Add(lhs <= rhs)
+
+    def _restore_rebuild_constraints(self, constraints: tuple) -> Self:
+        # These records are already quantized; a call to addConstr() would
+        # scale them again, and converting back through float can lose bits.
+        for coefs, rhs in constraints:
+            self._add_scaled_constraint(coefs, rhs)
+            self._extra_constrs.append((list(coefs), rhs))
+        return self
 
     def addConstr(self, coefs: np.ndarray | torch.Tensor | list, rhs: float) -> Self:
         """
@@ -150,9 +161,7 @@ class optOrtCpModel(optModel):
         new_model = self.copy()
         # store and add constraint
         new_model._extra_constrs.append((scaled_coefs, scaled_rhs))
-        new_model._model.Add(
-            cp_model.LinearExpr.weighted_sum(new_model._vars_list, scaled_coefs) <= scaled_rhs
-        )
+        new_model._add_scaled_constraint(scaled_coefs, scaled_rhs)
         return new_model
 
     def relax(self) -> optOrtCpModel:

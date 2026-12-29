@@ -76,21 +76,28 @@ class ModelSpec:
     Models with constructor arguments that cannot be deep-copied must override
     :meth:`optModel.get_config` (and, when needed, ``from_config``) to return
     a standalone reconstruction configuration.
+    Tracked user constraints are preserved; transient solver state is not.
     """
 
     model_type: type[optModel]
     _args: tuple
     _config: dict
+    _extra_constraints: tuple
 
     def __init__(
         self,
         model_type: type[optModel],
         config: dict,
         args: tuple = (),
+        *,
+        extra_constraints: tuple = (),
     ) -> None:
         object.__setattr__(self, "model_type", model_type)
         object.__setattr__(self, "_args", _snapshot_args(args, strict=True))
         object.__setattr__(self, "_config", _snapshot_config(config, strict=True))
+        object.__setattr__(
+            self, "_extra_constraints", _snapshot_args(extra_constraints, strict=True)
+        )
 
     @property
     def args(self) -> tuple:
@@ -102,9 +109,15 @@ class ModelSpec:
         """Return an independent copy of keyword constructor arguments."""
         return _snapshot_config(self._config, strict=True)
 
+    @property
+    def extra_constraints(self) -> tuple:
+        """Return an independent copy of the tracked constraint replay data."""
+        return _snapshot_args(getattr(self, "_extra_constraints", ()), strict=True)
+
     def build(self) -> optModel:
-        """Build a fresh model without sharing mutable configuration values."""
-        return self.model_type.from_config(self.config, self.args)
+        """Build a fresh model with the same tracked constraints."""
+        model = self.model_type.from_config(self.config, self.args)
+        return model._restore_rebuild_constraints(self.extra_constraints)
 
     def validate_serializable(self) -> None:
         """Verify that Pathos workers can serialize this reconstruction recipe."""
@@ -176,9 +189,34 @@ class optModel(ABC):
     # populated by problem-level bases (shortestPathBase / tspABBase) or _getModel
     arcs: list
     _cost_vars: list
+    _has_untracked_constraints: bool = False
 
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
+        # A custom addConstr that uses automatic constructor capture must also
+        # track its structural changes. Otherwise a later worker rebuild would
+        # quietly ignore constraints that were only added to the solver.
+        if (
+            "addConstr" in cls.__dict__
+            and cls.addConstr is not optModel.addConstr
+            and cls.get_config is optModel.get_config
+        ):
+            user_add_constr = cls.addConstr
+
+            @functools.wraps(user_add_constr)
+            def _checked_add_constr(self, *args, **kwargs):
+                previous_count = len(getattr(self, "_extra_constrs", ()))
+                model = user_add_constr(self, *args, **kwargs)
+                if (
+                    isinstance(model, optModel)
+                    and type(model).get_config is optModel.get_config
+                    and len(getattr(model, "_extra_constrs", ())) <= previous_count
+                ):
+                    model._has_untracked_constraints = True
+                return model
+
+            cls.addConstr = _checked_add_constr
+
         # Only wrap subclasses that define their own __init__ and use the
         # default reconstruction config. Custom get_config implementations may
         # intentionally accept objects that are not deepcopyable/rebuildable.
@@ -200,7 +238,8 @@ class optModel(ABC):
         # predicted costs (for example directed TSP/VRP formulations).
         # It must be instance-local because concrete builders mutate it.
         self._cost_vars: list = []
-        # user cuts tracked for replay on relax
+        # explicit user constraints tracked for replay on rebuild / relax;
+        # solver-generated cuts belong to solver state, not this list.
         self._extra_constrs: list = []
         self._model, self.x = self._getModel()
 
@@ -217,15 +256,47 @@ class optModel(ABC):
         return cls(*_snapshot_args(args, strict=True), **_snapshot_config(config, strict=True))
 
     def to_spec(self) -> ModelSpec:
-        """Return a serializable, immutable-snapshot rebuild recipe."""
+        """Return a serializable rebuild recipe, including tracked user constraints."""
+        if getattr(self, "_has_untracked_constraints", False):
+            raise TypeError(
+                "Cannot reconstruct untracked constraints from addConstr(). "
+                "Track explicit rows or override get_config()/from_config() "
+                "with the updated model structure."
+            )
+        constraints = tuple(getattr(self, "_extra_constrs", ()))
+        if (
+            constraints
+            and type(self).addConstr is optModel.addConstr
+            and type(self)._restore_rebuild_constraints is optModel._restore_rebuild_constraints
+        ):
+            raise TypeError(
+                "Cannot reconstruct tracked constraints. Implement addConstr() "
+                "or override _restore_rebuild_constraints()."
+            )
         return ModelSpec(
             type(self),
             self.get_config(),
             self.__dict__.get("_init_args", ()),
+            extra_constraints=constraints,
         )
 
+    def _restore_rebuild_constraints(self, constraints: tuple) -> optModel:
+        """Replay tracked constraints on a freshly constructed model."""
+        model: optModel = self
+        for coefs, rhs in constraints:
+            try:
+                model = model.addConstr(coefs, rhs)
+            except NotImplementedError as exc:
+                raise TypeError(
+                    "Cannot reconstruct tracked constraints. Implement addConstr() "
+                    "or override _restore_rebuild_constraints()."
+                ) from exc
+            if not isinstance(model, type(self)):
+                raise TypeError("addConstr() must return a model of the same type for rebuild.")
+        return model
+
     def rebuild(self) -> Self:
-        """Build a structurally equivalent model with clean runtime state."""
+        """Build a fresh model preserving configuration and tracked user constraints."""
         return cast("Self", self.to_spec().build())
 
     @property
@@ -290,6 +361,9 @@ class optModel(ABC):
     def addConstr(self, coefs: np.ndarray | torch.Tensor | list, rhs: float) -> Self:
         """
         A method to add a new constraint. Subclasses should override.
+
+        For rebuilds, copy ``(coefs, rhs)`` into ``_extra_constrs`` or capture the new
+        structure in ``get_config``, not both.
 
         Args:
             coefs: coefficients of the new constraint

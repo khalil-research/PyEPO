@@ -270,17 +270,22 @@ class tspABBase(optModel):
         Return a fresh model with all extra constraints replayed onto it.
         """
         new_model = self.rebuild()
-        self._replay_extras(new_model)
         copy_objective = getattr(self, "_copy_objective_to", None)
         if copy_objective is not None:
             copy_objective(new_model)
         return new_model
 
     def _replay_extras(self, other: tspABBase) -> None:
-        for coefs, rhs in self._extra_constrs:
+        other._restore_rebuild_constraints(tuple(self._extra_constrs))
+
+    def _restore_rebuild_constraints(self, constraints: tuple) -> Self:
+        # Restore in place on the freshly constructed model, avoiding
+        # addConstr -> copy -> rebuild recursion.
+        for coefs, rhs in constraints:
             snapshot = coefs.copy()
-            other._extra_constrs.append((snapshot, rhs))
-            other._addExtraConstr(snapshot, rhs)
+            self._addExtraConstr(snapshot, rhs)
+            self._extra_constrs.append((snapshot, rhs))
+        return self
 
     def addConstr(
         self,
@@ -413,18 +418,22 @@ class vrpABBase(optModel):
         Return a fresh model with all extra constraints replayed onto it.
         """
         new_model = self.rebuild()
-        self._replay_extras(new_model)
         copy_objective = getattr(self, "_copy_objective_to", None)
         if copy_objective is not None:
             copy_objective(new_model)
         return new_model
 
     def _replay_extras(self, other: vrpABBase) -> None:
-        # re-add tracked extra constraints to a fresh copy
-        for coefs, rhs in self._extra_constrs:
+        other._restore_rebuild_constraints(tuple(self._extra_constrs))
+
+    def _restore_rebuild_constraints(self, constraints: tuple) -> Self:
+        # Restore in place on the freshly constructed model, avoiding
+        # addConstr -> copy -> rebuild recursion.
+        for coefs, rhs in constraints:
             snapshot = coefs.copy()
-            other._extra_constrs.append((snapshot, rhs))
-            other._addExtraConstr(snapshot, rhs)
+            self._addExtraConstr(snapshot, rhs)
+            self._extra_constrs.append((snapshot, rhs))
+        return self
 
     def addConstr(
         self,
