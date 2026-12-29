@@ -1,5 +1,5 @@
 Introduction
-============
+++++++++++++
 
 Predict-then-optimize problems arise when optimization requires quantities that
 are not known at decision time, such as future prices, travel times or rewards.
@@ -7,7 +7,7 @@ A predictor maps observed features :math:`\mathbf{x}` to objective coefficients
 :math:`\hat{\mathbf{c}}`. An optimization solver uses these predictions to select
 a decision.
 
-Problem formulation
+Problem Formulation
 -------------------
 
 For a fixed feasible region :math:`\mathcal{S}`, consider
@@ -27,7 +27,7 @@ can return the same optimum.
 PyEPO also supports maximization problems. The predicted coefficients must
 enter the objective linearly; the feasible region is fixed across instances.
 
-Two-stage and end-to-end learning
+Two-Stage and End-to-End Learning
 ---------------------------------
 
 In two-stage learning, the predictor is trained on a prediction loss such as
@@ -49,8 +49,10 @@ Some methods instead use observed optimal decisions
 :math:`(\mathbf{x},\mathbf{w})` or additional information about the optimum.
 The method determines which supervision is required.
 
-How PyEPO fits together
------------------------
+.. _how-pyepo-fits-together:
+
+Key Concepts
+------------
 
 * :doc:`getting_started/model`: define a model with ``pyepo.dsl``, use a built-in
   problem, or implement the ``optModel`` interface.
@@ -61,7 +63,7 @@ How PyEPO fits together
 * :doc:`getting_started/evaluation`: measure decisions on held-out instances.
 * :doc:`solver_backends`: choose the solver that fits your problem and method.
 
-For a complete example, follow the :doc:`quickstart <getting_started/workflow>`.
+For a complete example, see :doc:`getting_started/workflow`.
 For two-stage comparisons, see :doc:`advanced/twostage`.
 
 Publication

@@ -2,9 +2,10 @@ PyTorch Frontend
 ++++++++++++++++
 
 ``pyepo.func`` provides the PyTorch training methods. Each method is an
-autograd module that wraps an ``optModel``. Depending on the method, the forward pass solves the
-optimization problem or computes a loss from precomputed labels and a solution pool. The backward pass applies the method's gradient rule.
-Training uses standard PyTorch optimizers.
+autograd module that wraps an ``optModel``. Depending on the method, the forward
+pass solves the optimization problem or computes a loss from precomputed
+labels and a solution pool. The backward pass applies the method's gradient
+rule. Training uses standard PyTorch optimizers.
 
 Method selection and per-method training loops are in
 :doc:`../getting_started/function`. This page shows the calling conventions.

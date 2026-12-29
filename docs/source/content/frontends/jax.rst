@@ -20,7 +20,7 @@ Installation
 
 * ``pip install "jax[cpu]"``: JAX for a CPU solver backend. Install your selected backend separately.
 * ``pip install "pyepo[mpax]"``: JAX and the MPAX fast path for continuous problems.
-* ``pip install pyepo[jaxdev]``: the Flax and optax dependencies for the
+* ``pip install pyepo[jaxdev]``: the Flax and Optax dependencies for the
   examples below.
 
 
@@ -145,8 +145,8 @@ error instead of silently freezing one noise draw.
 Evaluation
 ==========
 
-Evaluation works as in PyTorch. ``pyepo.metric.regret`` accepts a JAX callable.
-Evaluate on a held-out test set in real experiments:
+``pyepo.metric.regret`` also accepts a JAX callable. Evaluate on a held-out
+test set:
 
 .. code-block:: python
 

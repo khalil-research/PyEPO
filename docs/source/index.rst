@@ -3,10 +3,9 @@ PyEPO
 
 **Decision-focused learning with PyTorch and JAX**
 
-PyEPO trains predictors for optimization problems with unknown linear objective
-coefficients and a fixed feasible region. Instead of learning only to predict
-costs accurately, you can train a model directly on the quality of the decisions
-it produces.
+``PyEPO`` is a Python library for predict-then-optimize. It provides training
+methods for predicting the objective coefficients of optimization problems
+with a fixed feasible region, with the aim of minimizing decision error.
 
 .. raw:: html
 
@@ -15,8 +14,8 @@ it produces.
      <img class="diagram-dark" src="_static/learning_framework_e2e_dark.svg" alt="Data, prediction model, optimization problem and decision loss, connected by forward predictions and backward training signals." />
    </div>
 
-Start here
-----------
+Start Here
+++++++++++
 
 .. container:: home-links
 
@@ -34,18 +33,18 @@ Start here
 
    .. container:: home-link
 
-      :doc:`Training methods <content/getting_started/function>`
+      :doc:`Training Methods <content/getting_started/function>`
 
       Compare losses, gradient estimators and their inputs.
 
    .. container:: home-link
 
-      :doc:`Tutorial notebooks <content/notebooks>`
+      :doc:`Tutorial Notebooks <content/notebooks>`
 
       Run examples in Colab, from basic models to real-world problems.
 
-Install and run
----------------
+Install and Run
++++++++++++++++
 
 We recommend Gurobi or COPT for repeated mixed-integer solves. Install PyEPO
 with Gurobi to follow the :doc:`quickstart <content/getting_started/workflow>`:
@@ -58,13 +57,15 @@ Both offer free academic licenses. OR-Tools is an open-source alternative.
 See :doc:`content/solver_backends` for supported problem classes and
 backend-specific options.
 
-Where to go next
-----------------
+.. _where-to-go-next:
 
-* New to decision-focused learning? Read :doc:`content/intro` for the formulation.
-* Already have a solver model? See :doc:`content/getting_started/model` for the DSL, built-in models and custom interfaces.
-* Using JAX? See :doc:`content/frontends/jax` for training and GPU batch solving with MPAX.
-* Looking for a class or function? Use :doc:`content/api` or the search box.
+User Guide
+++++++++++
+
+* :doc:`content/intro`: problem formulation and decision-focused learning.
+* :doc:`content/getting_started/model`: DSL, built-in models, and custom interfaces.
+* :doc:`content/frontends/jax`: JAX training and MPAX batch solving.
+* :doc:`content/api`: classes and functions.
 
 PyEPO is open source under the MIT license.
 `Source on GitHub <https://github.com/khalil-research/PyEPO>`_ ·
@@ -73,7 +74,7 @@ PyEPO is open source under the MIT license.
 
 .. toctree::
    :maxdepth: 2
-   :caption: Get started
+   :caption: Getting Started
    :hidden:
 
    content/intro
@@ -82,7 +83,7 @@ PyEPO is open source under the MIT license.
 
 .. toctree::
    :maxdepth: 2
-   :caption: User guide
+   :caption: User Guide
    :hidden:
 
    content/getting_started/model
@@ -95,7 +96,7 @@ PyEPO is open source under the MIT license.
 
 .. toctree::
    :maxdepth: 2
-   :caption: Advanced topics
+   :caption: Advanced Topics
    :hidden:
 
    content/advanced/twostage
@@ -113,7 +114,7 @@ PyEPO is open source under the MIT license.
 
 .. toctree::
    :maxdepth: 2
-   :caption: API reference
+   :caption: API Reference
    :hidden:
 
    content/api

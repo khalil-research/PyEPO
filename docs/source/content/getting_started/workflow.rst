@@ -1,12 +1,12 @@
 Quickstart
-==========
+++++++++++
 
 Train a linear predictor for a multidimensional knapsack problem with the
 SPO+ loss. Item weights and capacities are fixed; item values vary across
 instances and are predicted from their features.
 
 Install
--------
+========
 
 We recommend Gurobi or COPT for training with repeated mixed-integer solves.
 This example uses Gurobi.
@@ -21,7 +21,7 @@ size-limited licenses. For COPT, install ``pyepo[copt]`` and set
 and use ``backend="ortools"``.
 
 PyTorch
--------
+========
 
 .. code-block:: python
 
@@ -77,14 +77,16 @@ hyperparameter selection. A reported regret close to 0% means the decisions
 are close to optimal in aggregate under the true costs.
 
 JAX
----
+===
 
-To train with JAX using the same optimization model and data, install
-JAX, Flax and Optax:
+Install JAX, Flax, and Optax:
 
 .. code-block:: console
 
    pip install "jax[cpu]" "pyepo[jaxdev]"
+
+Run the PyTorch example through dataset construction, then use the JAX
+training loop below instead of the PyTorch training loop:
 
 .. code-block:: python
 
@@ -117,8 +119,10 @@ For GPU-native batch solving of continuous linear programs with MPAX, and
 JIT-compatible training, see :doc:`../frontends/jax`. The binary knapsack
 model above requires a solver that respects integrality.
 
-Next steps
-----------
+.. _core-steps:
+
+Next Steps
+==========
 
 #. :doc:`model`: define your own optimization problem.
 #. :doc:`data`: prepare synthetic or real-world training data.

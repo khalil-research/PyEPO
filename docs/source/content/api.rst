@@ -1,9 +1,9 @@
-API overview
-============
+API Overview
+++++++++++++
 
 The API reference is generated from the package source during the documentation build.
 
-Useful entry points:
+Main modules:
 
 * :mod:`pyepo.dsl` for defining problems symbolically and compiling them to a backend.
 * :mod:`pyepo.model` for optimization model wrappers and built-in problem models.
@@ -13,8 +13,8 @@ Useful entry points:
 * :mod:`pyepo.metric` for decision-quality metrics.
 * :mod:`pyepo.twostage` for two-stage baselines with scikit-learn estimators.
 
-Browse :doc:`all modules </autoapi/index>` for the complete source-generated
-reference. The indices also link directly to classes and functions:
+See :doc:`all modules </autoapi/index>` for the complete API reference, or
+use the indices to find classes and functions:
 
 * :ref:`modindex`
 * :ref:`genindex`

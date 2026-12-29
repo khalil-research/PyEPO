@@ -26,8 +26,8 @@ the full true objective (including fixed terms).
 Evaluate on a held-out test set. By default, ``pyepo.metric.regret`` reports
 normalized regret,
 :math:`\sum_i \ell_i / \sum_i |z^*(\mathbf{c}_i)|`, with an additive denominator
-stabilizer of :math:`10^{-8}` in the implementation. This is a ratio of sums, not the mean of
-individual relative regrets. Use ``reduction="sum"``, ``"mean"``, or
+stabilizer of :math:`10^{-8}` in the implementation. This is a ratio of sums,
+not the mean of individual relative regrets. Use ``reduction="sum"``, ``"mean"``, or
 ``"none"`` for unnormalized total, mean, or per-instance regret.
 Set ``processes=0`` to use all available cores.
 
@@ -65,7 +65,12 @@ decision in this set:
   :alt: Illustration of regret under different predicted-optimal solutions
   :class: light-bg
 
-``unambRegret`` returns only the normalized value. It does not expose a ``reduction`` option. For each instance, it adds a constraint that restricts the feasible region to the tie set and then re-solves for the worst case. It rounds predicted costs using the specified ``tolerance`` before restricting the tie set. This makes it slower than ``regret`` and requires a backend that implements ``addConstr``.
+``unambRegret`` returns normalized regret only. It does not support the
+``reduction`` option. For each instance, it adds a constraint to restrict the
+feasible region to the tie set and solves for the worst case. Predicted costs
+are rounded using ``tolerance`` before adding the constraint. The additional
+solve makes it slower than ``regret`` and requires a backend that implements
+``addConstr``.
 
 .. autofunction:: pyepo.metric.unambRegret
     :noindex:

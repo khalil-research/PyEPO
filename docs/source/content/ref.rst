@@ -30,7 +30,7 @@ If you use the ``CaVE`` loss, please also cite:
    }
 
 
-Reproducing the paper
+Reproducing the Paper
 =====================
 
 The `MPC branch <https://github.com/khalil-research/PyEPO/tree/MPC>`_

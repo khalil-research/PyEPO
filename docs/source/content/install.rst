@@ -1,13 +1,16 @@
 Installation
-============
+++++++++++++
 
-PyEPO requires Python 3.9 or later. We recommend an isolated environment.
+``PyEPO`` requires Python 3.9 or later. We recommend an isolated environment.
 Solver and frontend availability depends on the Python version and platform.
 
-From PyPI
----------
+.. _pip-install:
 
-For repeated mixed-integer solves, we recommend Gurobi or COPT:
+From PyPI
+=========
+
+Install from `PyPI <https://pypi.org/project/pyepo/>`_ with Gurobi or COPT,
+which we recommend for repeated mixed-integer solves:
 
 .. code-block:: console
 
@@ -30,8 +33,10 @@ A bare ``pip install pyepo`` installs the core package and PyTorch, but not a
 solver. The default backend is Gurobi; specify another backend when compiling
 the model if necessary.
 
-Optional dependencies
----------------------
+.. _solvers:
+
+Optional Dependencies
+=====================
 
 .. list-table::
    :header-rows: 1
@@ -65,8 +70,12 @@ To use JAX with a non-MPAX solver:
 For GPU JAX installations, follow the
 `JAX installation guide <https://docs.jax.dev/en/latest/installation.html>`_.
 
+.. _conda-install:
+
 From Anaconda Cloud
--------------------
+===================
+
+Install from `Anaconda Cloud <https://anaconda.org/pyepo/pyepo>`_ with:
 
 .. code-block:: console
 
@@ -74,16 +83,18 @@ From Anaconda Cloud
 
 Install a supported solver separately.
 
-From source
------------
+.. _install-from-source:
+
+From Source
+===========
 
 .. code-block:: console
 
    git clone -b main --depth 1 https://github.com/khalil-research/PyEPO.git
    pip install ./PyEPO/pkg
 
-Verify the installation
------------------------
+Verify the Installation
+=======================
 
 .. code-block:: console
 
