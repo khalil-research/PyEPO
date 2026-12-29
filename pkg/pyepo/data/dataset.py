@@ -136,7 +136,7 @@ class optDataset(Dataset):
         Solve bounded batches, padding the tail to reuse the compiled shape.
         """
         logger.info("Optimizing for optDataset (MPAX batched)...")
-        from pyepo.model.mpax.mpaxmodel import _warn_if_not_optimal
+        from pyepo.model.mpax._status import check_result
 
         model = cast("_optMpaxModelT", self.model)
         count = len(self.costs)
@@ -157,9 +157,9 @@ class optDataset(Dataset):
                     )
             model._setFullObj(model._fullCost(costs))
             sols, objs, status = model.batch_optimize(model.c)
-            _warn_if_not_optimal(status[:size])
-            sols_np[start : start + size] = np.asarray(sols[:size])
-            objs_np[start : start + size] = np.asarray(objs[:size])
+            sols, objs = check_result(sols[:size], objs[:size], status[:size])
+            sols_np[start : start + size] = np.asarray(sols)
+            objs_np[start : start + size] = np.asarray(objs)
         # jitted_solve returns c·sol where the objective write already negated c for MAX
         if self.model.modelSense == EPO.MAXIMIZE:
             objs_np = -objs_np

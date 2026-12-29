@@ -76,11 +76,14 @@ def _solve_batch_mpax(cost, optmodel):
     """
     A function to solve natively with MPAX
     """
+    from pyepo.model.mpax._status import check_result
+
     # change sign for maximization
     minimize = is_minimize(optmodel.modelSense)
     cc = cost if minimize else -cost
-    # batch solving; status dropped (this path may run under jax.jit)
-    sol, obj, _ = optmodel.batch_optimize(cc)
+    # batch solving with runtime status validation under jax.jit
+    sol, obj, status = optmodel.batch_optimize(cc)
+    sol, obj = check_result(sol, obj, status)
     # obj in true sense
     if not minimize:
         obj = -obj

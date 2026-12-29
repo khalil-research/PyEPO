@@ -31,7 +31,7 @@ except ImportError:
 from pyepo import EPO
 from pyepo.dsl.compiled import compiledBase
 from pyepo.model._common import validate_objective_shape
-from pyepo.model.mpax.mpaxmodel import _warn_if_not_optimal, optMpaxModel
+from pyepo.model.mpax.mpaxmodel import optMpaxModel
 
 logger = logging.getLogger(__name__)
 
@@ -154,9 +154,11 @@ class compiledMpaxProblem(compiledBase, optMpaxModel):
             self.c = -self.c
 
     def solve(self):
+        from pyepo.model.mpax._status import check_result
+
         # the full (relaxed) decision-variable solution and true objective value
         sol, obj, status = self.jitted_solve(self.c)
-        _warn_if_not_optimal(status)
+        sol, obj = check_result(sol, obj, status)
         full_obj = float(obj) if self.modelSense == EPO.MINIMIZE else -float(obj)
         # bare objective constants live outside the solver model
         return torch.from_dlpack(sol), full_obj + self.problem.obj_offset

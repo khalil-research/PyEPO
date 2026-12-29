@@ -6,7 +6,6 @@ Abstract optimization model based on MPAX
 from __future__ import annotations
 
 import dataclasses
-import logging
 from copy import deepcopy
 from functools import partial
 from typing import TYPE_CHECKING
@@ -18,7 +17,6 @@ try:
     from jax import numpy as jnp
     from jax.experimental.sparse import BCOO, BCSR, bcoo_concatenate
     from mpax import create_lp, create_qp, raPDHG
-    from mpax.termination import TerminationStatus
 
     _HAS_MPAX = True
 except ImportError:
@@ -32,28 +30,6 @@ from pyepo.utils import costToNumpy
 if TYPE_CHECKING:
     import numpy as np
     from typing_extensions import Self
-
-logger = logging.getLogger(__name__)
-
-# warn once across all solves if PDHG stops short of OPTIMAL
-_warned_not_optimal = False
-
-
-def _warn_if_not_optimal(status) -> None:
-    """Warn once if any MPAX solve did not reach OPTIMAL termination."""
-    global _warned_not_optimal
-    if _warned_not_optimal:
-        return
-    flat = jnp.asarray(status).reshape(-1)
-    if not bool(jnp.any(flat != int(TerminationStatus.OPTIMAL))):
-        return
-    _warned_not_optimal = True
-    example = int(flat[jnp.argmax(flat != int(TerminationStatus.OPTIMAL))])
-    logger.warning(
-        "MPAX did not reach OPTIMAL termination for some instances (e.g. status=%s); "
-        "the returned solution may be suboptimal or infeasible. Consider raising iteration_limit.",
-        TerminationStatus(example).name,
-    )
 
 
 class optMpaxModel(optModel):
@@ -90,9 +66,10 @@ class optMpaxModel(optModel):
     minimization). Dense vs sparse matrices can be toggled by overriding the
     class attribute ``use_sparse_matrix`` (default ``True``).
 
-    A single-instance solver and a ``vmap``-batched solver
+    A single-instance solver (``jitted_solve``) and a ``vmap``-batched solver
     (``batch_optimize``) are wrapped in JIT on construction. Compilation
     happens on the first call for each input shape and dtype.
+    Check status and result finiteness when calling these solvers directly.
 
     Attributes:
         A (jax.Array | BCOO): equality-constraint matrix (Ax = b)
@@ -222,9 +199,10 @@ class optMpaxModel(optModel):
         Returns:
             tuple: optimal solution (torch.Tensor) and objective value (float)
         """
-        # create lp model
+        from pyepo.model.mpax._status import check_result
+
         sol, obj, status = self.jitted_solve(self.c)
-        _warn_if_not_optimal(status)
+        sol, obj = check_result(sol, obj, status)
         # convert to torch
         sol = torch.from_dlpack(sol)
         if self.modelSense == EPO.MINIMIZE:

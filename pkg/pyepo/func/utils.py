@@ -93,11 +93,14 @@ def _solve_batch(
     dtype = cp.dtype if isinstance(cp, torch.Tensor) else torch.float32
     # MPAX batch solving
     if isinstance(optmodel, optMpaxModel):
+        from pyepo.model.mpax._status import check_result
+
         # get params
         optmodel._setFullObj(cp)
         cp = optmodel.c  # pyright: ignore[reportAssignmentType]  # jax Array
         # batch solving
-        sol, obj, _ = optmodel.batch_optimize(cp)
+        sol, obj, status = optmodel.batch_optimize(cp)
+        sol, obj = check_result(sol, obj, status)
         # convert to torch
         sol = torch.from_dlpack(sol)
         obj = torch.from_dlpack(obj)
